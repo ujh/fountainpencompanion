@@ -79,6 +79,7 @@ Rails.application.routes.draw do
   resources :ink_reviews, only: [] do
     resource :love, only: %i[create destroy], controller: "ink_review_loves"
     resource :report, only: :create, controller: "ink_review_reports"
+    resource :visit, only: :show, controller: "ink_review_visits"
   end
 
   resources :pen_brands, only: %i[index show] do

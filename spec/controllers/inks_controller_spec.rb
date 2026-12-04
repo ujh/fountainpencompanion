@@ -34,7 +34,11 @@ describe InksController do
       expect(response).to redirect_to(brand_ink_path(brand, ink))
     end
 
-    it "orders the reviews by loves" do
+    def review_links
+      page.css(".fpc-ink-review__content > div:first-child > a:first-child")
+    end
+
+    it "orders the reviews by popularity" do
       create(
         :ink_review,
         macro_cluster: ink,
@@ -53,14 +57,26 @@ describe InksController do
         :ink_review,
         macro_cluster: ink,
         approved_at: Time.current,
-        title: "Some",
-        loves_count: 3
+        title: "Clicked",
+        clicks_count: 25
       )
 
       get :show, params: { id: ink.id, brand_id: brand.id }
 
-      titles = page.css(".fpc-ink-review__content > div:first-child > a:first-child").map(&:text)
-      expect(titles).to eq(%w[Most Some Few])
+      expect(review_links.map(&:text)).to eq(%w[Most Clicked Few])
+    end
+
+    it "links signed out visitors straight to the review" do
+      create(
+        :ink_review,
+        macro_cluster: ink,
+        approved_at: Time.current,
+        url: "https://example.com/review"
+      )
+
+      get :show, params: { id: ink.id, brand_id: brand.id }
+
+      expect(review_links.map { |link| link["href"] }).to eq(["https://example.com/review"])
     end
 
     it "fills the two columns row by row" do
@@ -107,6 +123,14 @@ describe InksController do
 
     context "signed in" do
       before(:each) { sign_in(user) }
+
+      it "links to the review through the visit path" do
+        review = create(:ink_review, macro_cluster: ink, approved_at: Time.current)
+
+        get :show, params: { id: ink.id, brand_id: brand.id }
+
+        expect(review_links.map { |link| link["href"] }).to eq(["/ink_reviews/#{review.id}/visit"])
+      end
 
       it "marks the reviews the user loved" do
         loved = create(:ink_review, macro_cluster: ink, approved_at: Time.current)

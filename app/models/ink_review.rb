@@ -3,6 +3,7 @@ class InkReview < ApplicationRecord
   RETRY_INTERVAL = 24.hours
   MAX_FAILED_CHECKS = 5
   NORMALIZED_HOST = Arel.sql(%q{regexp_replace(lower(ink_reviews.host), '^www\.', '')})
+  CLICKS_PER_LOVE = 10
 
   belongs_to :macro_cluster
   belongs_to :you_tube_channel, optional: true
@@ -31,7 +32,16 @@ class InkReview < ApplicationRecord
   scope :link_broken, -> { where("check_count > 0 AND check_count < ?", MAX_FAILED_CHECKS) }
   scope :link_removed, -> { where("check_count >= ?", MAX_FAILED_CHECKS) }
   scope :with_normalized_host, ->(host) { where(NORMALIZED_HOST.eq(host)) }
-  scope :by_loves, -> { order(loves_count: :desc).order(Arel.sql("RANDOM()")) }
+  scope :by_popularity,
+        -> do
+          popularity = arel_table[:loves_count] * CLICKS_PER_LOVE + arel_table[:clicks_count]
+          order(popularity.desc).order(Arel.sql("RANDOM()"))
+        end
+
+  def link_uri
+    uri = SafeHttp.parse_uri(url)
+    uri if uri && uri.userinfo.blank?
+  end
 
   def reject!
     update!(
@@ -169,8 +179,7 @@ class InkReview < ApplicationRecord
   def url_format
     return if url.blank?
 
-    uri = SafeHttp.parse_uri(url)
-    return errors.add(:url, :invalid) if uri.nil? || uri.userinfo.present?
+    return errors.add(:url, :invalid) if link_uri.nil?
 
     errors.add(:url, :invalid) if url_changed? && !SafeHttp.allowed?(url)
   end
