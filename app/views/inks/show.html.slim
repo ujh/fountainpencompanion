@@ -107,7 +107,10 @@ div class="row fpc-ink-details"
                     div class="fpc-report-button" data={ url: ink_review_report_path(ink_review), heading: "Report a problem with this review", label: "Report this review", icon: "true" }
                 div class="fpc-ink-review__content row"
                   div class="col-sm-12 col-md-6"
-                    = ink_review_link ink_review.title, ink_review.url
+                    - if user_signed_in?
+                      = ink_review_visit_link ink_review
+                    - else
+                      = ink_review_link ink_review.title, ink_review.url
                     - if admin?
                       | &nbsp;
                       = link_to "❌", admins_review_path(ink_review), method: :delete, data: { confirm: 'Reject?' }

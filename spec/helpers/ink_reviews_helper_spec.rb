@@ -46,6 +46,28 @@ describe InkReviewsHelper, type: :helper do
     expect(html).to include("&lt;script&gt;")
   end
 
+  describe "#ink_review_visit_link" do
+    it "links to the visit path with a hardened rel" do
+      ink_review = create(:ink_review, title: "Review")
+
+      link = Nokogiri::HTML.fragment(helper.ink_review_visit_link(ink_review)).at_css("a")
+
+      expect(link["href"]).to eq("/ink_reviews/#{ink_review.id}/visit")
+      expect(link["rel"]).to eq("noopener noreferrer")
+      expect(link.text).to eq("Review")
+    end
+
+    it "does not render a link for an unsafe url" do
+      ink_review = create(:ink_review, title: "Review")
+      ink_review.update_column(:url, "javascript://example.com/%0aalert(1)")
+
+      fragment = Nokogiri::HTML.fragment(helper.ink_review_visit_link(ink_review))
+
+      expect(fragment.at_css("a")).to be_nil
+      expect(fragment.at_css("span").text).to eq("Review")
+    end
+  end
+
   describe "#ink_review_submitter" do
     let(:ink_review) { create(:ink_review) }
 

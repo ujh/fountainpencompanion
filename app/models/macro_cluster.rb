@@ -270,7 +270,7 @@ class MacroCluster < ApplicationRecord
   end
 
   def approved_ink_reviews
-    ink_reviews.live.by_loves
+    ink_reviews.live.by_popularity
   end
 
   def public_collected_inks_count

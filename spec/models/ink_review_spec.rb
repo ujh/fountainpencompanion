@@ -368,7 +368,7 @@ describe InkReview do
     end
   end
 
-  describe ".by_loves" do
+  describe ".by_popularity" do
     let(:macro_cluster) { create(:macro_cluster) }
 
     it "puts reviews with more loves first" do
@@ -376,15 +376,64 @@ describe InkReview do
       most = create(:ink_review, macro_cluster: macro_cluster, loves_count: 5)
       none = create(:ink_review, macro_cluster: macro_cluster, loves_count: 0)
 
-      expect(described_class.by_loves).to eq([most, few, none])
+      expect(described_class.by_popularity).to eq([most, few, none])
     end
 
-    it "shuffles reviews with the same number of loves" do
+    it "puts reviews with more clicks first" do
+      few = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 1)
+      most = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 5)
+      none = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 0)
+
+      expect(described_class.by_popularity).to eq([most, few, none])
+    end
+
+    it "counts a love as ten clicks" do
+      loved = create(:ink_review, macro_cluster: macro_cluster, loves_count: 1)
+      fewer_clicks = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 9)
+      more_clicks = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 11)
+
+      expect(described_class.by_popularity).to eq([more_clicks, loved, fewer_clicks])
+    end
+
+    it "adds loves and clicks" do
+      both = create(:ink_review, macro_cluster: macro_cluster, loves_count: 1, clicks_count: 2)
+      clicks_only = create(:ink_review, macro_cluster: macro_cluster, clicks_count: 11)
+
+      expect(described_class.by_popularity).to eq([both, clicks_only])
+    end
+
+    it "shuffles reviews with the same popularity" do
       create_list(:ink_review, 3, macro_cluster: macro_cluster, loves_count: 2)
 
-      orders = Array.new(20) { described_class.by_loves.ids }
+      orders = Array.new(20) { described_class.by_popularity.ids }
 
       expect(orders.uniq.size).to be > 1
+    end
+
+    it "shuffles reviews whose loves and clicks add up to the same popularity" do
+      create(:ink_review, macro_cluster: macro_cluster, loves_count: 1)
+      create(:ink_review, macro_cluster: macro_cluster, clicks_count: 10)
+
+      orders = Array.new(20) { described_class.by_popularity.ids }
+
+      expect(orders.uniq.size).to be > 1
+    end
+  end
+
+  describe "#link_uri" do
+    it "returns the parsed url" do
+      review = build(:ink_review, url: "https://example.com/review")
+      expect(review.link_uri).to eq(URI("https://example.com/review"))
+    end
+
+    it "returns nil for a url that is not http or https" do
+      review = build(:ink_review, url: "javascript://example.com/%0aalert(1)")
+      expect(review.link_uri).to be_nil
+    end
+
+    it "returns nil for a url with embedded credentials" do
+      review = build(:ink_review, url: "https://user:pass@example.com/")
+      expect(review.link_uri).to be_nil
     end
   end
 end

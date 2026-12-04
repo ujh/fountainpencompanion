@@ -719,7 +719,8 @@ CREATE TABLE public.ink_reviews (
     youtube_comments jsonb DEFAULT '[]'::jsonb NOT NULL,
     youtube_captions text,
     youtube_metadata_fetched_at timestamp(6) without time zone,
-    loves_count integer DEFAULT 0 NOT NULL
+    loves_count integer DEFAULT 0 NOT NULL,
+    clicks_count integer DEFAULT 0 NOT NULL
 );
 
 
@@ -2901,6 +2902,7 @@ ALTER TABLE ONLY public.collected_inks
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261204120000'),
 ('20261116130000'),
 ('20261114133635'),
 ('20261114130000'),

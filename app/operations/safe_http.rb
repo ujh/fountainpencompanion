@@ -67,9 +67,8 @@ class SafeHttp
 
   # Like `.allowed?`, but also rejects URLs with embedded credentials.
   def self.safe_link?(url)
-    uri = parse_uri(url)
+    uri = parse_link_uri(url)
     return false unless uri
-    return false if uri.userinfo.present?
 
     allowed_uri?(uri)
   end
@@ -95,6 +94,11 @@ class SafeHttp
     uri
   rescue URI::InvalidURIError
     nil
+  end
+
+  def self.parse_link_uri(url)
+    uri = parse_uri(url)
+    uri if uri && uri.userinfo.blank?
   end
 
   def self.addresses_for(host)
