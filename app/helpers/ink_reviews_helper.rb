@@ -2,8 +2,8 @@ module InkReviewsHelper
   INK_REVIEW_LINK_REL = "noopener noreferrer".freeze
 
   def ink_review_link(text, url, **options)
-    uri = SafeHttp.parse_uri(url)
-    return content_tag(:span, text) if uri.nil? || uri.userinfo.present?
+    uri = SafeHttp.parse_link_uri(url)
+    return content_tag(:span, text) if uri.nil?
 
     link_to(text, uri.to_s, rel: INK_REVIEW_LINK_REL, **options)
   end

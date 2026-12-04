@@ -39,8 +39,7 @@ class InkReview < ApplicationRecord
         end
 
   def link_uri
-    uri = SafeHttp.parse_uri(url)
-    uri if uri && uri.userinfo.blank?
+    SafeHttp.parse_link_uri(url)
   end
 
   def reject!

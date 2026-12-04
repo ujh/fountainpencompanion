@@ -95,6 +95,38 @@ describe SafeHttp do
     end
   end
 
+  describe ".parse_link_uri" do
+    it "returns the parsed uri for a plain http(s) url" do
+      expect(SafeHttp.parse_link_uri("https://example.com/review")).to eq(
+        URI("https://example.com/review")
+      )
+      expect(SafeHttp.parse_link_uri("http://example.com/review")).to eq(
+        URI("http://example.com/review")
+      )
+    end
+
+    it "returns nil for non-http(s) schemes" do
+      expect(SafeHttp.parse_link_uri("javascript://example.com/%0aalert(1)")).to be_nil
+      expect(SafeHttp.parse_link_uri("data:text/html,<script>")).to be_nil
+    end
+
+    it "returns nil for urls with embedded credentials" do
+      expect(SafeHttp.parse_link_uri("https://user:pass@example.com/")).to be_nil
+      expect(SafeHttp.parse_link_uri("https://user@example.com/")).to be_nil
+    end
+
+    it "returns nil for blank or unparseable input" do
+      expect(SafeHttp.parse_link_uri(nil)).to be_nil
+      expect(SafeHttp.parse_link_uri("http://exa mple.com/")).to be_nil
+    end
+
+    it "does not resolve the host" do
+      expect(Resolv).not_to receive(:getaddresses)
+
+      expect(SafeHttp.parse_link_uri("http://192.168.1.1/")).to eq(URI("http://192.168.1.1/"))
+    end
+  end
+
   describe ".get" do
     it "raises BlockedError on a non-http scheme" do
       expect { SafeHttp.get("file:///etc/passwd") }.to raise_error(SafeHttp::BlockedError)
