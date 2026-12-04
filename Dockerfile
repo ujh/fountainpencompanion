@@ -9,7 +9,7 @@
 
 # Literal tags so Dependabot can bump them; spec/config/runtime_versions_spec.rb keeps
 # .ruby-version and .nvmrc in sync with them.
-FROM docker.io/library/node:24.22.3-trixie-slim AS node
+FROM docker.io/library/node:24.23.0-trixie-slim AS node
 
 FROM docker.io/library/ruby:4.0.10-slim-trixie AS base
 
