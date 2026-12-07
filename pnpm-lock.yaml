@@ -362,7 +362,7 @@ importers:
         version: 2.10.2(webpack@5.113.0)
       msw:
         specifier: 3.0.8
-        version: 3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+        version: 3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
       prettier:
         specifier: ^3.10.1
         version: 3.10.1
@@ -373,11 +373,11 @@ importers:
         specifier: ^17.1.1
         version: 17.1.1(sass@1.108.2)(webpack@5.113.0)
       vite:
-        specifier: ^8.4.0
-        version: 8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
+        specifier: ^8.4.1
+        version: 8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
       vitest:
         specifier: ^5.0.5
-        version: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+        version: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
       webpack:
         specifier: ^5.113.0
         version: 5.113.0(lightningcss@1.33.0)(postcss@8.5.25)(webpack-cli@7.3.1)
@@ -3207,8 +3207,8 @@ packages:
     resolution: {integrity: sha512-DTPx3RWSSnWyzLxQnlH0rJP+EW5ekl16ZU4/psbIhA0e53kJfdgaN5vKM+xP7yJtXVu+nfdVFmlgFDEKAe4Pyw==}
     engines: {node: ^10 || ^12 || >=14}
 
-  postcss@8.5.33:
-    resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   prelude-ls@1.2.1:
@@ -3548,6 +3548,10 @@ packages:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
 
+  source-map-js@1.3.0:
+    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
+    engines: {node: '>=6.0.0'}
+
   source-map-support@0.5.21:
     resolution: {integrity: sha512-uBHU3L3czsIyYXKX88fdrGovxdSCoTGDRZ6SYXtSRxLZUzHg5P/66Ht6uoUlHu9EZod+inXhKo3qQgwXUT/y1w==}
 
@@ -3779,8 +3783,8 @@ packages:
   victory-vendor@38.1.1:
     resolution: {integrity: sha512-noEFohUwHCd21U8wbPsUqPk1K3w3N1XvdH9UNffEvI3gQdZb6JTKhILbCXLPRorGGubk0C6Da3yXbc2xUEWYgg==}
 
-  vite@8.4.0:
-    resolution: {integrity: sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw==}
+  vite@8.4.1:
+    resolution: {integrity: sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -5295,7 +5299,7 @@ snapshots:
       picocolors: 1.1.1
       redent: 3.0.0
     optionalDependencies:
-      vitest: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+      vitest: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
 
   '@testing-library/react@16.3.3(@testing-library/dom@10.4.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
@@ -5438,7 +5442,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+      vitest: 5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
 
   '@vitest/istanbul-lib-coverage@1.0.2': {}
 
@@ -5446,15 +5450,15 @@ snapshots:
     dependencies:
       '@vitest/istanbul-lib-coverage': 1.0.2
 
-  '@vitest/mocker@5.0.5(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))':
+  '@vitest/mocker@5.0.5(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.0.5
       estree-walker: 3.0.3
       magic-string: 1.4.4
     optionalDependencies:
-      msw: 3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
-      vite: 8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
+      msw: 3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+      vite: 8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
 
   '@vitest/spy@5.0.5': {}
 
@@ -6790,7 +6794,7 @@ snapshots:
 
   ms@2.1.3: {}
 
-  msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)):
+  msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)):
     dependencies:
       '@inquirer/confirm': 6.3.4
       '@msw/url': 0.1.3
@@ -6805,7 +6809,7 @@ snapshots:
       until-async: 3.0.2
       yargs: 18.2.0
     optionalDependencies:
-      vite: 8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
+      vite: 8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
     transitivePeerDependencies:
       - '@types/node'
       - supports-color
@@ -6961,11 +6965,11 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
-  postcss@8.5.33:
+  postcss@8.5.34:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
-      source-map-js: 1.2.2
+      source-map-js: 1.3.0
 
   prelude-ls@1.2.1: {}
 
@@ -7333,6 +7337,8 @@ snapshots:
 
   source-map-js@1.2.2: {}
 
+  source-map-js@1.3.0: {}
+
   source-map-support@0.5.21:
     dependencies:
       buffer-from: 1.1.2
@@ -7591,11 +7597,11 @@ snapshots:
       d3-time: 3.1.0
       d3-timer: 3.0.1
 
-  vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1):
+  vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.33
+      postcss: 8.5.34
       rolldown: 1.3.4
       tinyglobby: 0.2.17
     optionalDependencies:
@@ -7605,10 +7611,10 @@ snapshots:
       terser: 5.51.4
       yaml: 2.9.1
 
-  vitest@5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)):
+  vitest@5.0.5(@vitest/coverage-v8@5.0.5)(jsdom@31.0.1)(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.0.5(msw@3.0.8(supports-color@8.1.1)(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
+      '@vitest/mocker': 5.0.5(msw@3.0.8(supports-color@8.1.1)(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)))(vite@8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -7619,7 +7625,7 @@ snapshots:
       tinybench: 6.2.2
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 8.4.0(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
+      vite: 8.4.1(sass@1.108.2)(terser@5.51.4)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@vitest/coverage-v8': 5.0.5(vitest@5.0.5)
