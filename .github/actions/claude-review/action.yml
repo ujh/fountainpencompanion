@@ -193,7 +193,7 @@ runs:
           echo "retention_days=7"
         } >> "$GITHUB_OUTPUT"
 
-    - uses: anthropics/claude-code-action@b316733c35db57a22f891345e735bf74e2ed4ac8 # v1.0.291
+    - uses: anthropics/claude-code-action@8691f69327002595490e21392d8cf8d0308763df # v1.0.294
       id: claude
       if: steps.guard.outputs.skip != 'true'
       env:
