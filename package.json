@@ -61,7 +61,7 @@
     "jsdom": "^31.0.1",
     "mini-css-extract-plugin": "^2.10.2",
     "msw": "3.0.8",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "sass": "^1.108.2",
     "sass-loader": "^17.1.1",
     "vite": "^8.4.0",
