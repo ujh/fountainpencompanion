@@ -231,7 +231,7 @@ GEM
     hashdiff (1.3.0)
     heapy (0.2.0)
       thor
-    honeybadger (6.10.2)
+    honeybadger (6.10.3)
       logger
       ostruct
     i18n (1.15.2)
