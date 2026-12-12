@@ -142,7 +142,7 @@ GEM
       devise
       globalid
     diff-lcs (1.6.2)
-    drb (2.2.3)
+    drb (2.3.0)
     erb (6.0.7)
     erubi (1.13.1)
     et-orbi (1.4.0)
@@ -559,8 +559,8 @@ GEM
       activesupport (>= 6.1)
       sprockets (>= 3.0.0)
     ssrf_filter (1.6.0)
-    strong_migrations (2.8.0)
-      activerecord (>= 7.2)
+    strong_migrations (3.0.0)
+      activerecord (>= 8)
     syntax_tree (6.3.0)
       prettier_print (>= 1.2.0)
     syntax_tree-haml (4.0.3)
