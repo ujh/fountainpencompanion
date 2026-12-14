@@ -71,7 +71,7 @@
     "webpack-remove-empty-scripts": "^1.1.1"
   },
   "engines": {
-    "node": "v24.23.0"
+    "node": "v24.24.0"
   },
   "scripts": {
     "build": "NODE_ENV=production webpack --config webpack.config.js",
