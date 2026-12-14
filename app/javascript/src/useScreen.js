@@ -102,7 +102,7 @@ export const useScreen = () => {
     for (const [size, query] of queries) {
       const queryList = window.matchMedia(query);
       const listener = makeListener(size);
-      listeners.push(queryList, listener);
+      listeners.push([queryList, listener]);
       queryList.addEventListener("change", listener);
     }
 
