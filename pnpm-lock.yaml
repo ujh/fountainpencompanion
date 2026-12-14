@@ -231,8 +231,8 @@ importers:
         specifier: ^13.1.1
         version: 13.1.1
       highcharts-react-official:
-        specifier: ^3.2.3
-        version: 3.2.3(highcharts@13.1.1)(react@19.3.1)
+        specifier: ^3.2.4
+        version: 3.2.4(highcharts@13.1.1)(react@19.3.1)
       js-cookie:
         specifier: ^3.0.8
         version: 3.0.8
@@ -2502,8 +2502,8 @@ packages:
   hermes-parser@0.25.1:
     resolution: {integrity: sha512-6pEjquH3rqaI6cYAXYPcz9MS4rY6R4ngRgrgfDshRptUZIc3lw0MCIJIGDj9++mfySOuPTHB4nrSW99BCvOPIA==}
 
-  highcharts-react-official@3.2.3:
-    resolution: {integrity: sha512-2gL8bVGe6Pf75tSe6IB5Ucd0nIOJX7ZrpttQBZVrjN2J9StdVZ12aOinXHIOFvlc6EzP8CbN13WS8NUq+9mptA==}
+  highcharts-react-official@3.2.4:
+    resolution: {integrity: sha512-8Ppc5sjTshxKOvBZqDQv+TTT/cwDXYFIFumS4xx7F12J0QVNFe4r814YTEz++R6/LYUCRcbrzPu0/5ZyZhga4A==}
     peerDependencies:
       highcharts: '>=6.0.0'
       react: '>=16.8.0'
@@ -6332,7 +6332,7 @@ snapshots:
     dependencies:
       hermes-estree: 0.25.1
 
-  highcharts-react-official@3.2.3(highcharts@13.1.1)(react@19.3.1):
+  highcharts-react-official@3.2.4(highcharts@13.1.1)(react@19.3.1):
     dependencies:
       highcharts: 13.1.1
       react: 19.3.1
