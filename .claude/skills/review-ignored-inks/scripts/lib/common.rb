@@ -212,6 +212,11 @@ module IgnoredInksReview
     File.exist?(path) ? read_json(path).to_h { |row| [row["id"], row] } : {}
   end
 
+  def db_only_evidence?(evidence)
+    entries = Array(evidence).grep(Hash)
+    entries.any? && entries.none? { |e| e["url"].to_s.match?(%r{\Ahttps?://}) }
+  end
+
   def short_name(names_row)
     [names_row["brand_name"], names_row["line_name"], names_row["ink_name"]].map(&:to_s)
       .map(&:strip)
