@@ -151,7 +151,7 @@ jobs:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
           HONEYBADGER_API_KEY: ${{ secrets.FRONTEND_HONEYBADGER_API_KEY }}
       - name: Create New Relic deployment marker
-        uses: newrelic/deployment-marker-action@d88a59ea8f713ad6935e60de27273157790b1e3b # v2.6.2
+        uses: newrelic/deployment-marker-action@17eba22d9cf1a4947a01081072cb175d27ef517e # v2.6.3
         with:
           apiKey: ${{ secrets.NEW_RELIC_API_KEY }}
           guid: NjMwNTQyOXxBUE18QVBQTElDQVRJT058NTg4OTg1Mzkw # FPC (account 6305429)
