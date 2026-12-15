@@ -1,5 +1,6 @@
 # Validates a subagent's output file against its input batch. Prints "OK" or a
 # list of problems to send back to the subagent, and exits non-zero on errors.
+# After OK it prints WARN lines for proposed changes that cite no web page.
 #
 #   ruby check.rb OUTPUT_FILE
 require_relative "lib/common"
@@ -11,6 +12,7 @@ abort "Unknown stage #{stage}" unless IgnoredInksReview::STAGES.include?(stage)
 abort "Missing output #{output}" unless File.exist?(output)
 
 errors = []
+warnings = []
 rows =
   begin
     IgnoredInksReview.read_json(output)
@@ -75,6 +77,9 @@ rows.each do |row|
     end
     if IgnoredInksReview::CHANGE_VERDICTS.include?(verdict) && !evidence_ok?(row["evidence"])
       errors << "#{prefix} #{verdict} needs evidence: [{url, note}] with at least one entry (url is http(s)://... or db:...)"
+    end
+    if %w[assign create].include?(verdict) && IgnoredInksReview.db_only_evidence?(row["evidence"])
+      warnings << "#{prefix} #{verdict} rests on db: evidence only"
     end
     case verdict
     when "assign"
@@ -152,6 +157,7 @@ end
 if errors.empty?
   tally = rows.map { |r| r["verdict"] }.tally
   puts "OK #{tally.map { |k, v| "#{k}=#{v}" }.join(" ")}"
+  warnings.each { |warning| puts "WARN #{warning}" }
 else
   puts errors
   exit 1

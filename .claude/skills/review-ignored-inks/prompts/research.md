@@ -29,7 +29,9 @@ All scripts are read-only. Run them from the repository root.
   `.claude/skills/review-ignored-inks/references/database-role.md` (`select *` on `collected_inks` or
   `agent_logs` fails; name the columns). Select only what you need, never `user_id`s or other
   personal data
-- Web search and web fetch
+- Web search and web fetch (WebSearch, WebFetch). If they are not callable, they are deferred: load
+  them first with ToolSearch, query `select:WebSearch,WebFetch`. When a shop answers 429, a Shopify
+  shop serves its catalogue as JSON at `/products.json`
 
 ## Per ink
 

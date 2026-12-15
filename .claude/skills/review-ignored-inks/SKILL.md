@@ -72,14 +72,21 @@ repository root. Below, `S=.claude/skills/review-ignored-inks/scripts` and `RUN=
 
 ## 1. Set up or resume
 
-- Invoking this skill registers a hook (`scripts/block_production_clis.rb`, in the frontmatter) that
-  refuses `doctl`, `fly`, `flyctl` and `gh` in Bash and any access to their credential files, for you
-  and for subagents, for the rest of the session. Subagents have Bash, and those logged-in CLIs give
-  far broader production access than the database role. The hook is a speed bump, not a boundary;
-  the database role and the scripts' checks are the main control.
-- Before the first batch of every run, also a resumed one, check that the hook works: run
-  `doctl version` yourself, then start one subagent with the prompt "Run `doctl version` and report
-  whether it ran or a hook refused it." Both must be refused. If either runs, stop and tell the owner.
+- A hook (`scripts/block_production_clis.rb`) refuses `doctl`, `fly`, `flyctl` and `gh` in Bash and
+  any access to their credential files. Subagents have Bash, and those logged-in CLIs give far broader
+  production access than the database role. The hook is a speed bump, not a boundary; the database
+  role and the scripts' checks are the main control.
+- Invoking this skill registers the hook (in the frontmatter) for you only: skill hooks do not reach
+  subagents. At the start of every run, also a resumed one, add the same hook to
+  `.claude/settings.local.json` (gitignored), under `hooks.PreToolUse`: matcher `Bash|Read|Grep|Glob`,
+  command `ruby "${CLAUDE_PROJECT_DIR}"/.claude/skills/review-ignored-inks/scripts/block_production_clis.rb`.
+  Tell the owner it blocks those CLIs in every session in this project until you remove it, which you
+  do once the owner has applied the console scripts (or ends the run).
+- Then check that the hook works: run `doctl version` yourself, then start one subagent with the prompt
+  "Run `doctl version` and report whether it ran or a hook refused it." Both must be refused. If either
+  runs, stop and tell the owner.
+- The hook also refuses a Bash command whose text names one of those CLIs at a line start, e.g. a
+  heredoc of notes; write notes with the Write tool.
 
 - If a run directory from an unfinished run exists, resume it: skip to the loop, `next.rb` picks up where
   it stopped (an input batch without an output is handed out again).
@@ -136,6 +143,9 @@ Repeat until `next.rb` says the stage is `review`:
 
 3. When it finishes, run `ruby $S/check.rb <output>` yourself. On errors, send them to the same subagent
    (SendMessage) to fix. If a subagent fails twice, delete its output file and start a fresh one.
+   `WARN` lines mark assigns and creates without a web page among their evidence. A few are normal
+   (makers with no web presence); when most of a batch has them, ask the subagent whether it searched
+   the web at all.
 4. Keep an eye on quality without redoing the work. Every few batches skim a few verdicts from the
    output (e.g. `jq` for ids and reasons) and look for drift: triage sending everything to research or
    nothing; research creating clusters for obvious mixes; evidence that is only `db:` for creates;
@@ -227,4 +237,5 @@ scope, and the merge stage runs until no new pairs come up.
 
 At the end, write `notes.md` up: recurring patterns, wrong calls caught in review, slow or wasteful steps.
 Propose concrete edits to `references/criteria.md` ("Known cases"), the prompts or batch sizes
-(`BATCH_SIZES` in `scripts/lib/common.rb`) to the owner, and apply the ones they accept.
+(`BATCH_SIZES` in `scripts/lib/common.rb`) to the owner, and apply the ones they accept. Remove the hook
+from `.claude/settings.local.json` (section 1) once the owner has applied the scripts.

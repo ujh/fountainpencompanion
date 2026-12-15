@@ -21,7 +21,9 @@ Read-only, run from the repository root:
   tables and columns listed under "What the scripts read" in
   `.claude/skills/review-ignored-inks/references/database-role.md` (`select *` on `collected_inks` or
   `agent_logs` fails; name the columns). Never select personal data
-- Web search and web fetch
+- Web search and web fetch (WebSearch, WebFetch). If they are not callable, they are deferred: load
+  them first with ToolSearch, query `select:WebSearch,WebFetch`. When a shop answers 429, a Shopify
+  shop serves its catalogue as JSON at `/products.json`
 
 ## Checks
 

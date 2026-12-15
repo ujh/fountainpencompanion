@@ -133,6 +133,16 @@ Patterns learned in runs (pattern, verdict, why). Keep it short.
   Indigo, Powder Blue = Light Washed, Aqua Blue = Grey). Keep the US names.
 - Pennonia "Shimmer" or "Shimmer Additive" is the Csillám line. The Cult Pens exclusives are Jade =
   Csillám Jáde (14391) and Lemon Yellow = Csillám Citromsárga (19055).
+- A Pennonia Csillám/shimmer version of an ink Pennonia also sells plain ("Producer Line Shimmer Liquid
+  / Almazold"): `assign` to the plain ink's cluster (Almazöld, 3055). Csillám colours sold only as
+  shimmer (Bézs 14487, Ezüst 14488) keep their own clusters.
+- "Solar Terms" (the 24 solar terms) as brand is a series theme of several makers (IWI, PenBBS, YMX,
+  Ostrich, Phoenix Feathers), not a maker. English names such as White Dew, The Limit of Heat and Great
+  Heat are IWI Colors of Nature inks.
+- Birmingham Pen Company "Surplus Sample" inks (Imperial Blue, Imperial Purple, Royal Blue) are rebottled
+  Diamine: the Diamine ink's cluster. "Imperical" is a shared autocomplete typo.
+- Same brand and ink name, the line differing only by a format word ("2020 Edition" vs "2020 Line"):
+  `assign`, even when no web page names the ink.
 - Bungubox Mocha is Piano Mahogany (891), sold as "Piano Mahogany (Mocha)".
 - Shop exclusives entered under the maker's brand (Journal This P'inked, Laugh & dare as Diamine): `assign`
   to the exclusive's cluster when it already lists that brand and name.

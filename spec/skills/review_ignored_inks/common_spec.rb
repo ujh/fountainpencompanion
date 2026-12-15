@@ -155,6 +155,31 @@ RSpec.describe IgnoredInksReview do
     end
   end
 
+  describe ".db_only_evidence?" do
+    it "is true when every entry points at the database" do
+      evidence = [
+        { "url" => "db:macro_cluster/1", "note" => "a" },
+        { "url" => "db:macro_cluster/2", "note" => "b" }
+      ]
+
+      expect(described_class.db_only_evidence?(evidence)).to be(true)
+    end
+
+    it "is false when one entry is a web page" do
+      evidence = [
+        { "url" => "db:macro_cluster/1", "note" => "a" },
+        { "url" => "https://example.com/ink", "note" => "b" }
+      ]
+
+      expect(described_class.db_only_evidence?(evidence)).to be(false)
+    end
+
+    it "is false without evidence" do
+      expect(described_class.db_only_evidence?(nil)).to be(false)
+      expect(described_class.db_only_evidence?([])).to be(false)
+    end
+  end
+
   describe ".embedding_query" do
     it "widens the HNSW search for the query only" do
       with_ink_review_url(create_ink_review_role) do
