@@ -36,7 +36,7 @@
     "whatwg-fetch": "^3.6.20"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.17",
+    "@babel/core": "^7.29.19",
     "@babel/eslint-parser": "^7.29.17",
     "@babel/preset-env": "^7.29.17",
     "@babel/preset-react": "^7.29.17",
