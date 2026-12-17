@@ -64,8 +64,9 @@ describe YearInReview::BuildCohort do
     )
   end
 
-  it "stores the community numbers of the run" do
+  it "stores the community numbers of the run with the trends of every year" do
     user = member
+    add_ink(user, at: Time.utc(2025, 6, 1))
     add_ink(user)
     window = YearInReview::Window.new(year: 2026, cutoff_on:)
     expected =
@@ -73,8 +74,35 @@ describe YearInReview::BuildCohort do
         window:,
         activity: YearInReview::Activity.new(window:).perform
       ).perform
+    trends = YearInReview::Trends.new(window:).perform
 
-    expect(build_cohort.reload.community).to eq(expected.deep_stringify_keys.as_json)
+    community = build_cohort.reload.community
+
+    expect(community).to eq(expected.merge(trends:).deep_stringify_keys.as_json)
+  end
+
+  it "stores the trends with string keys up to the cohort year" do
+    stub_const(
+      "YearInReview::Community::THRESHOLDS",
+      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
+    )
+    user = member
+    add_ink(user, at: Time.utc(2024, 6, 1))
+    add_ink(user, at: Time.utc(2025, 6, 1))
+    add_ink(user)
+
+    trends = build_cohort(year: 2025).reload.community["trends"]
+
+    expect(trends).to eq(
+      "years" => [2024, 2025],
+      "series" => {
+        "members_active" => [1, 1],
+        "inks_added" => [1, 1]
+      },
+      "colour_shares" => {
+      },
+      "note" => "based on data still in FPC"
+    )
   end
 
   describe "re-running" do

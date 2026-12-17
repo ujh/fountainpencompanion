@@ -1,15 +1,77 @@
 class YearInReview::Activity
   OTHER_KIND = "other".freeze
 
+  module Subqueries
+    private
+
+    def exists_in(table)
+      Arel::SelectManager.new(table).project(Arel.sql("1"))
+    end
+
+    def not_exists(subquery) = Arel::Nodes::Not.new(Arel::Nodes::Exists.new(subquery))
+
+    def before(earlier, current, column)
+      earlier[column].lt(current[column]).or(
+        earlier[column].eq(current[column]).and(earlier[:id].lt(current[:id]))
+      )
+    end
+  end
+
+  include Subqueries
+  extend Subqueries
+
   attr_accessor :window, :user_ids
 
-  def self.clustered_inks
-    micro_clusters = MicroCluster.arel_table
-    CollectedInk
-      .joins(:micro_cluster, :user)
-      .where.not(micro_clusters: { macro_cluster_id: nil })
-      .where(micro_clusters[:ignored].is_distinct_from(true))
-      .where(User.arel_table[:spam].is_distinct_from(true))
+  class << self
+    def clustered_inks
+      micro_clusters = MicroCluster.arel_table
+      CollectedInk
+        .joins(:micro_cluster, :user)
+        .where.not(micro_clusters: { macro_cluster_id: nil })
+        .where(micro_clusters[:ignored].is_distinct_from(true))
+        .where(User.arel_table[:spam].is_distinct_from(true))
+    end
+
+    def first_clustered_inks
+      clustered_inks.where(not_exists(earlier_clustered_ink))
+    end
+
+    def first_submissions_of_approved_reviews(submissions)
+      submissions.joins(:ink_review).merge(InkReview.approved).where(not_exists(earlier_submission))
+    end
+
+    private
+
+    def earlier_submission
+      submissions = InkReviewSubmission.arel_table
+      earlier = submissions.alias("earlier_submissions")
+      exists_in(earlier).where(
+        earlier[:ink_review_id].eq(submissions[:ink_review_id]).and(
+          before(earlier, submissions, :created_at)
+        )
+      )
+    end
+
+    def earlier_clustered_ink
+      inks = CollectedInk.arel_table
+      micro_clusters = MicroCluster.arel_table
+      users = User.arel_table
+      earlier = inks.alias("earlier_inks")
+      earlier_micro = micro_clusters.alias("earlier_micro_clusters")
+      earlier_users = users.alias("earlier_users")
+      exists_in(earlier)
+        .join(earlier_micro)
+        .on(earlier_micro[:id].eq(earlier[:micro_cluster_id]))
+        .join(earlier_users)
+        .on(earlier_users[:id].eq(earlier[:user_id]))
+        .where(
+          earlier_micro[:macro_cluster_id]
+            .eq(micro_clusters[:macro_cluster_id])
+            .and(earlier_micro[:ignored].is_distinct_from(true))
+            .and(earlier_users[:spam].is_distinct_from(true))
+            .and(before(earlier, inks, :created_at))
+        )
+    end
   end
 
   def initialize(window:, user_ids: nil)
@@ -243,32 +305,20 @@ class YearInReview::Activity
       begin
         submissions = InkReviewSubmission.arel_table
         reviews = InkReview.arel_table
-        population.events[:review_submissions]
-          .relation
-          .joins(:ink_review)
-          .merge(InkReview.approved)
-          .where(Arel::Nodes::Not.new(Arel::Nodes::Exists.new(earlier_submission)))
+        self
+          .class
+          .first_submissions_of_approved_reviews(population.events[:review_submissions].relation)
           .pluck(
             submissions[:user_id],
             submissions[:ink_review_id],
             reviews[:macro_cluster_id],
-            Arel::Nodes::Not.new(Arel::Nodes::Exists.new(earlier_approved_review))
+            not_exists(earlier_approved_review)
           )
           .map do |user_id, ink_review_id, macro_cluster_id, first_for_ink|
             { user_id:, ink_review_id:, macro_cluster_id:, first_for_ink: }
           end
           .group_by { |review| review[:user_id] }
       end
-  end
-
-  def earlier_submission
-    submissions = InkReviewSubmission.arel_table
-    earlier = submissions.alias("earlier_submissions")
-    exists_in(earlier).where(
-      earlier[:ink_review_id].eq(submissions[:ink_review_id]).and(
-        before(earlier, submissions, :created_at)
-      )
-    )
   end
 
   def earlier_approved_review
@@ -325,13 +375,15 @@ class YearInReview::Activity
       begin
         inks = CollectedInk.arel_table
         macro_cluster_id = MicroCluster.arel_table[:macro_cluster_id]
-        candidates = clustered_inks.where(created_at: window.times)
+        candidates = self.class.first_clustered_inks.where(created_at: window.times)
         candidates = candidates.where(user_id: user_ids) if user_ids
         firsts =
-          candidates
-            .where(Arel::Nodes::Not.new(Arel::Nodes::Exists.new(earlier_clustered_ink)))
-            .order(:created_at, :id)
-            .pluck(inks[:user_id], inks[:id], macro_cluster_id, inks[:private])
+          candidates.order(:created_at, :id).pluck(
+            inks[:user_id],
+            inks[:id],
+            macro_cluster_id,
+            inks[:private]
+          )
         members = later_members(firsts.map { |row| row[2] })
         firsts
           .map do |user_id, ink_id, cluster_id, private|
@@ -350,27 +402,6 @@ class YearInReview::Activity
   end
 
   def clustered_inks = self.class.clustered_inks
-
-  def earlier_clustered_ink
-    inks = CollectedInk.arel_table
-    micro_clusters = MicroCluster.arel_table
-    users = User.arel_table
-    earlier = inks.alias("earlier_inks")
-    earlier_micro = micro_clusters.alias("earlier_micro_clusters")
-    earlier_users = users.alias("earlier_users")
-    exists_in(earlier)
-      .join(earlier_micro)
-      .on(earlier_micro[:id].eq(earlier[:micro_cluster_id]))
-      .join(earlier_users)
-      .on(earlier_users[:id].eq(earlier[:user_id]))
-      .where(
-        earlier_micro[:macro_cluster_id]
-          .eq(micro_clusters[:macro_cluster_id])
-          .and(earlier_micro[:ignored].is_distinct_from(true))
-          .and(earlier_users[:spam].is_distinct_from(true))
-          .and(before(earlier, inks, :created_at))
-      )
-  end
 
   def later_members(cluster_ids)
     return {} if cluster_ids.empty?
@@ -392,16 +423,6 @@ class YearInReview::Activity
       .new
       .when(micro_clusters[:ignored].is_distinct_from(true))
       .then(micro_clusters[:macro_cluster_id])
-  end
-
-  def exists_in(table)
-    Arel::SelectManager.new(table).project(Arel.sql("1"))
-  end
-
-  def before(earlier, current, column)
-    earlier[column].lt(current[column]).or(
-      earlier[column].eq(current[column]).and(earlier[:id].lt(current[:id]))
-    )
   end
 
   def row_of(*columns)
