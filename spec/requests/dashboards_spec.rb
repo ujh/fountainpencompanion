@@ -47,6 +47,24 @@ describe "Dashboard" do
     expect(banner).to be_nil
   end
 
+  it "ends the banner on March 1 in the member's time zone" do
+    user.update!(time_zone: "Pacific/Auckland")
+    recap(year: 2026)
+
+    travel_to(Time.utc(2027, 2, 28, 12)) { get "/dashboard" }
+
+    expect(banner).to be_nil
+  end
+
+  it "keeps the banner until March 1 in the member's time zone" do
+    user.update!(time_zone: "Pacific/Honolulu")
+    recap(year: 2026)
+
+    travel_to(Time.utc(2027, 3, 1, 6)) { get "/dashboard" }
+
+    expect(banner).to be_present
+  end
+
   it "hides the banner for a year that is not released, also from admins" do
     user.update!(admin: true)
     recap(year: 2026, released: false)
