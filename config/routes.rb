@@ -124,6 +124,24 @@ Rails.application.routes.draw do
       constraints: {
         year: /\d{4}/
       }
+  patch "year_in_review/:year/share",
+        to: "year_in_review_shares#update",
+        as: :year_in_review_share,
+        constraints: {
+          year: /\d{4}/
+        }
+  delete "year_in_review/:year/share",
+         to: "year_in_review_shares#destroy",
+         constraints: {
+           year: /\d{4}/
+         }
+  get "y/:token",
+      to: "shared_year_in_reviews#show",
+      as: :shared_year_in_review,
+      constraints: {
+        token: /[1-9A-HJ-NP-Za-km-z]+/,
+        format: /html|svg/
+      }
 
   resources :reviews, only: [] do
     collection do

@@ -12,6 +12,10 @@ class YearInReview < ApplicationRecord
 
   scope :released, -> { joins(:cohort).merge(YearInReviewCohort.released) }
 
+  def self.find_shared!(token)
+    eager_load(:cohort, :user).find_by!(share_token: token.to_s)
+  end
+
   def self.samples(per_profile:)
     position =
       Arel::Nodes::Over.new(
@@ -27,6 +31,10 @@ class YearInReview < ApplicationRecord
       :profile,
       :user_id
     )
+  end
+
+  def shared_with?(viewer)
+    share_token.present? && !user.spam? && cohort.visible_to?(viewer)
   end
 
   private

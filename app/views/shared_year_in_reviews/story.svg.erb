@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<%
+  stats = year_in_review_share_headline(@share, limit: 4)
+  ink_label, ink = year_in_review_share_ink(@share)
+  pen = @share.favourite_pen
+  rankings = year_in_review_share_rankings(@share).first(3)
+  swatches = year_in_review_share_swatches(@share, 32)
+-%>
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" role="img">
+  <title><%= year_in_review_svg_text(year_in_review_share_title(@share), 120) %></title>
+  <rect width="1080" height="1920" fill="#fbf8f2"/>
+<% swatches.each_with_index do |hex, index| -%>
+  <rect x="<%= 72 + (index % 8) * 117 %>" y="<%= 1630 + (index / 8) * 46 %>" width="108" height="38" rx="6" fill="<%= hex %>"/>
+<% end -%>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#1f2a44">
+    <text x="72" y="180" font-size="36" fill="#6b5f4f">FOUNTAIN PEN COMPANION</text>
+    <text x="72" y="320" font-family="Georgia, 'Times New Roman', serif" font-size="140" font-weight="700"><%= @share.year %></text>
+    <text x="72" y="430" font-family="Georgia, 'Times New Roman', serif" font-size="110" font-weight="700">in ink</text>
+<% if @share.name -%>
+    <text x="72" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
+<% end -%>
+<% stats.each_with_index do |(count, label), index| -%>
+    <text x="72" y="<%= 800 + index * 150 %>" font-family="Georgia, 'Times New Roman', serif" font-size="96" font-weight="700"><%= count %></text>
+    <text x="72" y="<%= 858 + index * 150 %>" font-size="38" fill="#6b5f4f"><%= label %></text>
+<% end -%>
+<% if ink -%>
+<% hex = year_in_review_svg_hex(ink["hex"]) -%>
+<% ink_x = hex ? 168 : 72 -%>
+<% if hex -%>
+    <circle cx="112" cy="1420" r="40" fill="<%= hex %>" stroke="#1f2a44" stroke-opacity="0.2"/>
+<% end -%>
+    <text x="<%= ink_x %>" y="1400" font-size="32" fill="#6b5f4f"><%= ink_label %></text>
+    <text x="<%= ink_x %>" y="1450" font-size="44" font-weight="600"><%= year_in_review_svg_text(ink["name"], 34) %></text>
+<% end -%>
+<% if pen -%>
+    <text x="72" y="1520" font-size="32" fill="#6b5f4f">Favourite pen</text>
+    <text x="72" y="1570" font-size="44" font-weight="600"><%= year_in_review_svg_text(pen["name"], 38) %></text>
+<% end -%>
+<% rankings.each_with_index do |ranking, index| -%>
+    <text x="72" y="<%= 600 + index * 52 %>" font-size="36" font-weight="600" fill="#8a4b08"><%= ranking %></text>
+<% end -%>
+    <text x="1008" y="1870" font-size="38" text-anchor="end" fill="#6b5f4f">fpc.ink</text>
+  </g>
+</svg>

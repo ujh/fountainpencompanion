@@ -12,7 +12,8 @@ The data layer of a yearly recap for members. What exists so far:
 - the generation run that builds the cohort and every member's recap, and the rake tasks that start it,
   release a year and show its state;
 - the member's private page, its release gate, and an admin preview of any member's recap;
-- the public community page of the year and the pages' link preview tags.
+- the public community page of the year and the pages' link preview tags;
+- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image.
 
 ## Tables
 
@@ -496,8 +497,9 @@ Generating again after the release is safe (see above), but changes the members'
 ## Private page
 
 `/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's recap of the year.
-It reads the stored cohort and recap and runs the tips' check (one query); it computes nothing else, so
-the page costs the same few queries whatever the recap holds.
+It reads the stored cohort and recap, runs the tips' check (one query) and the share preview's ink
+check (one query when the share card names inks); it computes nothing else, so the page costs the same
+few queries whatever the recap holds.
 
 | Visitor                    | Before the release (`released_at` `NULL`) | After the release                        |
 | -------------------------- | ----------------------------------------- | ---------------------------------------- |
@@ -521,15 +523,16 @@ retired card still renders. Every card element carries `data-card` with its type
 - Numbers are formatted with delimiters and words pluralised; values that are not stored are not
   mentioned, so a page never says "0".
 - Everything members typed (ink, pen and brand names, the tips' text) is escaped by the templates.
-- Inks with `"private" => true` show a "private" badge: only the owner sees their names.
+- Inks with `"private" => true` show a "private" badge ("Private ink: only its owner sees its name").
 - Swatches and the monthly bars of "Days with ink" are inline `style` attributes (the CSP allows inline
   styles); a swatch whose colour is not a six-digit hex colour is left out.
 - Rankings read "Top 10% of FPC members who log fills" (or "who track writing days"), never a rank.
 
-"Features to try" comes last: `YearInReview::Tips.still_relevant(member, data["discover"])` drops what
-the member used since; the first three tips show, the rest sit in a "More ideas" disclosure
+"Features to try" follows the recap: `YearInReview::Tips.still_relevant(member, data["discover"])` drops
+what the member used since; the first three tips show, the rest sit in a "More ideas" disclosure
 (`<details>`, no JavaScript). With no tips left the section points at what's new (review loves and
-problem reports). The styles live in `app/javascript/stylesheets/year_in_review.scss`.
+problem reports). The share step comes last (see Sharing). The styles live in
+`app/javascript/stylesheets/year_in_review.scss`.
 
 ## Admin preview
 
@@ -599,6 +602,8 @@ Both pages set Open Graph and Twitter tags through `content_for :head` (`year_in
 ink of the year. The private page and the page without a recap share one generic description, with no
 member data.
 
+The share page has its own description (see Sharing).
+
 `og:image` is the static `public/images/year_in_review/<year>-community.png`, or
 `public/images/year_in_review/community.png` when the year has none (such as 2025, which is test data
 only). Each PNG is built from the SVG next to it (title, subtitle and a strip of generic colour
@@ -612,3 +617,82 @@ magick -font "/System/Library/Fonts/Supplemental/Georgia Bold.ttf" community.svg
 ```
 
 For a new year, copy `2026-community.svg`, change the year in the title and run the same command.
+
+## Sharing
+
+A member can publish a share card of their recap. It shows `share_data` only (see Share data), never
+`data`, with the member's choices applied when it is shown, so changing a choice needs no rebuild.
+
+### Publishing and choices
+
+`YearInReview::UpdateShare.new(recap, params).perform` saves the member's choices and returns whether it
+saved. `params` may hold:
+
+| Key         | Effect                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------- |
+| `pen`       | Show the favourite pen (`share_options["pen"]`, on by default)                               |
+| `name`      | Show the member's name (`share_options["name"]`, off by default)                             |
+| `published` | True: publish, unless published already; false: stop sharing. Left out: no change            |
+
+Form values (`"1"`, `"0"`, `"true"`, `"false"`, blank) are cast to booleans and stored with string
+keys; other keys are ignored. Publishing sets `share_token` to `SecureRandom.base58(24)` and
+`published_at` to now; a recap that is already published keeps its token. Stopping clears both, so the
+old link stops working at once, and publishing again issues a new token.
+
+`PATCH /year_in_review/:year/share` (choices and publishing) and `DELETE /year_in_review/:year/share`
+(stop sharing) go to `YearInReviewSharesController`. They change only the signed-in member's own recap
+of that year, have the private page's release gate (404 before the release except for admins, 404
+without a recap), send logged-out visitors to the log-in page and redirect back to the share step.
+
+The share step at the end of the private page has the two choices (the pen choice only when the member
+has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
+page), a Publish button, and a preview rendered by the same partial and the same privacy check as the
+public page, so the preview is exactly what others see. Once published it shows the link with a copy
+button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), links to the
+page and both image sizes, plain share links to X (`twitter.com/intent/tweet`), Bluesky
+(`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
+and anywhere else, and a "Stop sharing" button. The share text is "My <year> in ink on Fountain Pen
+Companion" with the first two headline numbers; it never names an ink.
+
+### What a share card shows
+
+`YearInReview::ShareCard.new(recap)` is what the share page, the image and the preview render:
+
+- `sections`: the cards of `share_data`, with every named or coloured ink field checked again. All ink
+  ids in the cards are looked up with one query (`CollectedInk.where(id:, user_id:, private: false)`),
+  and a field whose ink is private now, deleted or not the member's is dropped with its name, brand and
+  colour: the favourite ink, the top pairing (the writing days stay), palette swatches, the top brand
+  card, the most shared and rarest inks, the oldest item, the milestone ink (the count stays) and the
+  first-on-FPC examples (the count stays). A card left without values is dropped. A reference without an
+  ink id counts as not public.
+- pens are named only in `favourite_pen`, and only while `share_options["pen"]` is on; pen fields in
+  other cards (`favourites` `pen`, the top pairing's `pen`, a pen as the oldest item,
+  `pens_in_community`) are dropped even if stored. A pen deleted after the build keeps its stored name
+  until the member turns the pen off.
+- `name`: `User#public_name` ("Anonymous" without a name) only while `share_options["name"]` is on.
+
+### Share page and images
+
+`GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
+the app answers, `fpc.ink` included) renders the share card with the private page's card partials
+(`year_in_review_sections` and `year_in_review_card_partial`), not the private page's `_recap`: no
+"Only you can see this page" note and no tips. It is a 404 when the token is unknown or no longer
+published, when the owner is marked as spam, and before the year's release (admins can see it, with
+the "Not released yet" notice). The page has `<meta name="robots" content="noindex">` and an
+`X-Robots-Tag: noindex` header, and link preview tags through `year_in_reviews/_meta`: the title names
+the member only when they chose to, the description has up to three headline numbers (days with ink,
+fills, different inks, writing days, then collection and contribution counts; never an ink name), and
+`og:image` is the year's static image. It reads the recap with its cohort and member in one query and
+checks the inks with a second one.
+
+`GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
+the landscape size). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
+`ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
+chosen, up to three or four headline numbers, the ranking badges, the favourite ink with its swatch,
+the favourite pen when chosen, and a strip of palette swatches. Text uses system font stacks (no web
+fonts) and goes through ERB escaping; characters XML does not allow are removed and long names are
+truncated (`SharedYearInReviewsHelper#year_in_review_svg_text`), and only six-digit hex colours are
+drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
+`Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
+where a browser kept a copy.
+
