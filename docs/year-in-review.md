@@ -5,7 +5,8 @@ The data layer of a yearly recap for members. What exists so far:
 - the tables that will hold one frozen recap per member and one cohort row per year;
 - the rules that tell what members did from what the system did on their account;
 - the time window of a year, the population of members who get a recap, and their activity in the year;
-- the cohort row of a year: frozen ranking histograms and the numbers of the community page.
+- the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
+  over the years.
 
 Nothing builds the per-member recaps or shows anything yet.
 
@@ -177,7 +178,8 @@ ink before the cutoff. `members_since` next to `inks` counts each of those membe
 ## Cohort
 
 `YearInReview::BuildCohort.new(year:, cutoff_on: Time.now.utc.to_date).perform` builds the window, runs
-`Activity` for every eligible member once, and writes the year's cohort row. It returns the cohort.
+`Activity` for every eligible member once, adds the trends of every year, and writes the year's cohort
+row. It returns the cohort.
 `attributes` returns the same values without saving (for a dry run). A second run for the same year
 updates the same row (same id) and keeps `released_at`; other years are not touched.
 
@@ -188,7 +190,7 @@ updates the same row (same id) and keeps `released_at`; other years are not touc
 | `user_count`    | Eligible members (the population)                                                          |
 | `rules`         | Rule version, cutoff, population and system rules in words, thresholds, ranked metrics     |
 | `distributions` | Histograms of the ranked metrics                                                           |
-| `community`     | The community page numbers (below)                                                         |
+| `community`     | The community page numbers and their trends (below)                                        |
 
 Everything is frozen: data added, changed or deleted after the run changes nothing in the row until the
 next run.
@@ -236,8 +238,47 @@ Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing 
 | `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
 | `rhythm`                 | `fills` and `usage`: `busiest` weekday and `shares` per weekday; `first_of_month`: share of fills on the 1st      |
 | `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
+| `trends`                 | Year-over-year series from 2017 to the cohort year (see Trends below)                                           |
 
 Names, hexes and counts are stored as they were at the run. Ids are for links only: a page links an
 item only if it still exists. `YearInReviewCohort#existing_link_ids` collects every `macro_cluster_id`,
 `brand_cluster_id` and `pens_model_id` in `community` and returns the ones that still exist,
 `{"macro_cluster_id" => Set, ...}`, with one query.
+
+### Trends
+
+`YearInReview::Trends.new(window:).perform` computes `community["trends"]`: one value per year for every
+year from 2017 (the first year with members; fills dated 1970 or 2006 to 2016 are left out) up to the
+cohort year. Earlier years count in full (cutoff January 1 of the next year); the cohort year uses the
+cohort's cutoff. Each year runs `Population` with its own window, so each year has its own sign-up gate
+(a member who joined in 2024 and backdated a fill into 2023 is not counted in 2023) and leaves out the
+same system activity as the cohort year. The numbers are computed with today's data, so they are lower
+bounds: deleted accounts, inks and fills are gone, and paper trail versions exist only since mid-2023.
+All years together take about ten seconds on the production copy.
+
+| Key             | Content                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| `years`         | The years of the series, from the first one with a value                                           |
+| `series`        | `{name => [value per year]}`; the names are below                                                  |
+| `colour_shares` | `[{family, shares: [share per year]}]`: `Community.colour_families` of each year (public fills in micro clusters that are not ignored), ordered by the cohort year's share |
+| `rising_colour` | The family whose share grew most from the year before to the cohort year: `family`, `share`, `previous_share`, `change`; absent when none grew |
+| `note`          | `"based on data still in FPC"`, for the page                                                       |
+
+| Series               | Count                                                                                      | Members behind it  |
+| -------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
+| `members_active`     | Eligible members (`Population#perform`)                                                    | the same           |
+| `fills`              | Fills                                                                                      | members who filled |
+| `members_who_filled` | Members with a fill                                                                        | the same           |
+| `usage_records`      | Usage records                                                                              | writers            |
+| `usage_writers`      | Members with a usage record                                                                | the same           |
+| `brands_filled`      | Distinct brand clusters of public fills in micro clusters that are not ignored             | their fillers      |
+| `inks_added`         | Inks added                                                                                 | members who added  |
+| `pens_added`         | Pens added                                                                                 | members who added  |
+| `review_submissions` | Review submissions by people (`InkReviewSubmission.by_people`)                             | submitters         |
+| `approved_reviews`   | Approved reviews first submitted by people (`Activity.first_submissions_of_approved_reviews`) | submitters      |
+| `catalogue_edits`    | `HumanEdits` versions                                                                      | editors            |
+| `inks_first_on_fpc`  | Inks first added to FPC (`Activity.first_clustered_inks`), private ones included           | members who added  |
+
+In the cohort year every series equals the matching community number. A year's value is `nil` when fewer
+members than the `aggregate` threshold are behind it, and so is a colour family's share. A series or colour
+family with a value in at most one year is dropped, as are the leading years without any value.

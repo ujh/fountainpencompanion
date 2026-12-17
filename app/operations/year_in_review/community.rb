@@ -12,6 +12,62 @@ class YearInReview::Community
 
   attr_accessor :window, :activity
 
+  class << self
+    def public_clustered_fills(fills)
+      fills
+        .joins(collected_ink: { micro_cluster: :macro_cluster })
+        .where(collected_inks: { private: false })
+        .where(MicroCluster.arel_table[:ignored].is_distinct_from(true))
+    end
+
+    def colour_families(fills, min_members:)
+      families = Hash.new { |hash, key| hash[key] = { fills: 0, members: Set.new } }
+      colour_rows(fills).each do |family, user_id, count|
+        families[family][:fills] += count
+        families[family][:members] << user_id
+      end
+      total = families.values.sum { |family| family[:fills] }
+      families
+        .select { |_, family| family[:members].size >= min_members }
+        .map do |name, family|
+          {
+            family: name,
+            share: share(family[:fills], total),
+            fills: family[:fills],
+            members: family[:members].size
+          }
+        end
+        .sort_by { |family| [-family[:fills], family[:family]] }
+    end
+
+    def share(part, total)
+      return 0.0 if total.zero?
+
+      (part.to_f / total).round(4)
+    end
+
+    private
+
+    def colour_rows(fills)
+      inks = CollectedInk.arel_table
+      user_id = CurrentlyInked.arel_table[:user_id]
+      families = {}
+      columns = [inks[:color], inks[:cluster_color], user_id]
+      public_clustered_fills(fills)
+        .group(*columns)
+        .pluck(*columns, Arel::Nodes::Count.new([Arel.star]))
+        .filter_map do |color, cluster_color, member, count|
+          hex =
+            [color, cluster_color].find do |value|
+              value.to_s.strip.match?(ColorProfile::HEX_FORMAT)
+            end
+          next unless hex
+
+          [families[hex] ||= ColorProfile.from_hex(hex).family, member, count]
+        end
+    end
+  end
+
   def initialize(window:, activity:)
     self.window = window
     self.activity = activity
@@ -55,12 +111,7 @@ class YearInReview::Community
 
   def members_of(column = fills_table[:user_id]) = Arel::Nodes::Count.new([column], true)
 
-  def public_clustered_fills
-    fills_relation
-      .joins(collected_ink: { micro_cluster: :macro_cluster })
-      .where(collected_inks: { private: false })
-      .where(MicroCluster.arel_table[:ignored].is_distinct_from(true))
-  end
+  def public_clustered_fills = self.class.public_clustered_fills(fills_relation)
 
   def stat(&value)
     values = activity.values.map(&value)
@@ -191,36 +242,7 @@ class YearInReview::Community
   end
 
   def colour_families
-    inks = CollectedInk.arel_table
-    columns = [inks[:color], inks[:cluster_color], fills_table[:user_id]]
-    rows = public_clustered_fills.group(*columns).pluck(*columns, count_all)
-    families = Hash.new { |hash, key| hash[key] = { fills: 0, members: Set.new } }
-    rows.each do |color, cluster_color, user_id, count|
-      family = family_of(color, cluster_color)
-      next unless family
-
-      families[family][:fills] += count
-      families[family][:members] << user_id
-    end
-    total = families.values.sum { |family| family[:fills] }
-    families
-      .select { |_, family| family[:members].size >= threshold(:aggregate) }
-      .map do |name, family|
-        {
-          family: name,
-          share: share(family[:fills], total),
-          fills: family[:fills],
-          members: family[:members].size
-        }
-      end
-      .sort_by { |family| [-family[:fills], family[:family]] }
-  end
-
-  def family_of(*hexes)
-    hex = hexes.find { |value| value.to_s.strip.match?(ColorProfile::HEX_FORMAT) }
-    return unless hex
-
-    (@families ||= {})[hex] ||= ColorProfile.from_hex(hex).family
+    self.class.colour_families(fills_relation, min_members: threshold(:aggregate))
   end
 
   def brand_rows
@@ -373,9 +395,5 @@ class YearInReview::Community
       .select { |_, totals| totals["editors"] >= threshold(:aggregate) }
   end
 
-  def share(part, total)
-    return 0.0 if total.zero?
-
-    (part.to_f / total).round(4)
-  end
+  def share(part, total) = self.class.share(part, total)
 end
