@@ -1,0 +1,7 @@
+article class="card fpc-yir-card fpc-yir-tip" data-tip=tip.key
+  div class="card-body"
+    h3 class="fpc-yir-card__title"= tip.title
+    p= tip.text
+    ul class="list-inline mb-0"
+      - tip.links.each do |link|
+        li class="list-inline-item"= link_to link.label, link.path

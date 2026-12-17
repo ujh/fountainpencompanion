@@ -1,0 +1,5 @@
+h3 class="fpc-yir-card__title" Top brand
+p class="fpc-yir-card__lead"= values["brand"]
+- sentence = "#{number_with_delimiter(values["inks"])} of your #{year_in_review_count(values["total_inks"], "ink")}"
+- sentence += ", out of #{year_in_review_count(values["brands"], "brand")} in your collection" if values["brands"].to_i > 1
+p class="mb-0"= "#{sentence}."

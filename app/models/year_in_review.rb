@@ -12,6 +12,23 @@ class YearInReview < ApplicationRecord
 
   scope :released, -> { joins(:cohort).merge(YearInReviewCohort.released) }
 
+  def self.samples(per_profile:)
+    position =
+      Arel::Nodes::Over.new(
+        Arel::Nodes::NamedFunction.new("row_number", []),
+        Arel::Nodes::Window
+          .new
+          .partition(arel_table[:year_in_review_cohort_id], arel_table[:profile])
+          .order(arel_table[:user_id])
+      )
+    ranked = select(:id, :year_in_review_cohort_id, :profile, :user_id, position.as("position"))
+    from(ranked, table_name).where(Arel::Table.new(table_name)[:position].lteq(per_profile)).order(
+      :year_in_review_cohort_id,
+      :profile,
+      :user_id
+    )
+  end
+
   private
 
   def year_matches_cohort

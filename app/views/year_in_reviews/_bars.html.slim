@@ -1,0 +1,8 @@
+- highest = [rows.map(&:last).max.to_i, 1].max
+ul class="fpc-yir-bars"
+  - rows.each do |label, count|
+    li class="fpc-yir-bars__row"
+      span class="fpc-yir-bars__label"= label
+      span class="fpc-yir-bars__track"
+        span class="fpc-yir-bars__bar" style="width: #{(count * 100.0 / highest).round}%"
+      span class="fpc-yir-bars__count"= number_with_delimiter(count)

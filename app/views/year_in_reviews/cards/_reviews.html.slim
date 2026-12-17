@@ -1,0 +1,15 @@
+h3 class="fpc-yir-card__title" Reviews
+- if values["added"].to_i.positive?
+  = render "year_in_reviews/stat", count: values["added"], word: "review"
+  - sentence = "You added #{year_in_review_count(values["added"], "review")} to FPC"
+  - sentence += " for #{year_in_review_count(values["inks"], "ink")}" if values["inks"].to_i.positive?
+  p
+    = "#{sentence}."
+    - if values["first_review_inks"].to_i.positive?
+      |  For #{year_in_review_count(values["first_review_inks"], "ink")} yours was the very first.
+    |  Thank you!
+- else
+  = render "year_in_reviews/stat", count: values["submitted"], word: "review"
+  p You submitted #{year_in_review_count(values["submitted"], "review")} to FPC. Thank you!
+- if values["loves_received"].to_i.positive?
+  p class="mb-0" Your reviews were loved #{year_in_review_count(values["loves_received"], "time")}.

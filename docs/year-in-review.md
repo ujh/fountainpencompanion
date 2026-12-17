@@ -10,9 +10,8 @@ The data layer of a yearly recap for members. What exists so far:
 - the recap of one member: the cards of the private page, the subset a share card may show, an activity
   profile and the "Features to try" tips of the private page, with their check when the page is shown;
 - the generation run that builds the cohort and every member's recap, and the rake tasks that start it,
-  release a year and show its state.
-
-Nothing shows the recaps yet.
+  release a year and show its state;
+- the member's private page, its release gate, and an admin preview of any member's recap.
 
 ## Tables
 
@@ -295,7 +294,8 @@ saves it in one upsert on `(user_id, year)`, so two jobs for the same member can
 updates the member's row for that year if there is one (same id; `share_token`, `published_at` and
 `share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data` and
 `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
-eligible. `attributes` returns the same values without saving (for a dry run or a preview).
+eligible. `attributes` returns the same values without saving (for a dry run), and `preview` an
+unsaved `YearInReview` with them (for the admin preview), both `nil` when the member is not eligible.
 
 The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
 (`user_ids: [user.id]`) and reads the member's inks, pens and fills with `YearInReview::Snapshot`. It
@@ -485,9 +485,54 @@ the cutoff is January 1 and the whole year counts.
    `cd /app && bin/rails year_in_review:generate YEAR=2026`.
 3. Wait until the `low` queue is drained (Sidekiq web UI), then `bin/rails year_in_review:status YEAR=2026`:
    `Recaps` should equal `Eligible`. Missing recaps are failed jobs: check Honeybadger and the retry set.
-4. Spot-check a few recaps of each profile in the console, e.g.
-   `YearInReview.where(year: 2026, profile: "P1").limit(3).map(&:data)`.
+4. Spot-check a few recaps of each profile in the admin preview (`/admins/year_in_reviews`, linked from
+   the admin navigation), which works before the release.
 5. Release: `bin/rails year_in_review:release YEAR=2026`.
 
 Rollback: `bin/rails year_in_review:unrelease YEAR=2026` hides every page again; the tables can stay.
 Generating again after the release is safe (see above), but changes the members' numbers.
+
+## Private page
+
+`/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's recap of the year.
+It reads the stored cohort and recap and runs the tips' check (one query); it computes nothing else, so
+the page costs the same few queries whatever the recap holds.
+
+| Visitor                    | Before the release (`released_at` `NULL`) | After the release                        |
+| -------------------------- | ----------------------------------------- | ---------------------------------------- |
+| Logged out                 | 404                                       | Redirect to sign in                      |
+| Member with a recap        | 404                                       | The recap                                |
+| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers; no tips |
+| Admin                      | Like a member after the release, with a "Not released yet" notice | Like a member              |
+| Any year without a cohort  | 404                                       | 404                                      |
+
+`YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin.
+
+The page renders `data` only; `share_data` is for the share card. The sections come in a fixed order
+(`your_year`, `collection`, `contributions`, `rankings`; `YearInReviewsHelper::YEAR_IN_REVIEW_SECTIONS`),
+whatever order jsonb returns, and a section without cards is left out. Each card is rendered by the
+partial its `type` names in `YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS`
+(`app/views/year_in_reviews/cards/`); a type the allowlist does not know is skipped, so an old recap with a
+retired card still renders. Every card element carries `data-card` with its type.
+
+- Numbers are formatted with delimiters and words pluralised; values that are not stored are not
+  mentioned, so a page never says "0".
+- Everything members typed (ink, pen and brand names, the tips' text) is escaped by the templates.
+- Inks with `"private" => true` show a "private" badge: only the owner sees their names.
+- Swatches and the monthly bars of "Days with ink" are inline `style` attributes (the CSP allows inline
+  styles); a swatch whose colour is not a six-digit hex colour is left out.
+- Rankings read "Top 10% of FPC members who log fills" (or "who track writing days"), never a rank.
+
+"Features to try" comes last: `YearInReview::Tips.still_relevant(member, data["discover"])` drops what
+the member used since; the first three tips show, the rest sit in a "More ideas" disclosure
+(`<details>`, no JavaScript). With no tips left the section points at what's new (review loves and
+problem reports). The styles live in `app/javascript/stylesheets/year_in_review.scss`.
+
+## Admin preview
+
+`/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members, recaps
+per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
+first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which renders
+that member's stored recap with the same partials in the application layout, released or not. For a
+member without a stored recap it builds one with `YearInReview::Build#preview` (unsaved; the one
+per-member aggregate on a web request, admins only), or says that the member had no activity in the year.
