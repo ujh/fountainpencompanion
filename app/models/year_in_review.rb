@@ -12,6 +12,11 @@ class YearInReview < ApplicationRecord
 
   scope :released, -> { joins(:cohort).merge(YearInReviewCohort.released) }
 
+  def self.banner_year(on:)
+    first_year = on < Date.new(on.year, 3, 1) ? on.year - 1 : on.year
+    released.where(arel_table[:year].gteq(first_year)).order(year: :desc).pick(:year)
+  end
+
   def self.samples(per_profile:)
     position =
       Arel::Nodes::Over.new(
