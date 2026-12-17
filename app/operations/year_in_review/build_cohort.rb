@@ -16,6 +16,8 @@ class YearInReview::BuildCohort
     cohort
   end
 
+  def user_ids = activity.keys
+
   def attributes
     {
       cutoff_on: window.cutoff,
