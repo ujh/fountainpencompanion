@@ -1,0 +1,27 @@
+h3 class="fpc-yir-card__title" Ink & brand pages
+= render "year_in_reviews/stat", count: values["items"], word: "page improved", plural: "pages improved"
+- if values.values_at("ink_descriptions", "brand_descriptions", "name_fixes", "colour_cleanups").any?
+  ul class="fpc-yir-card__facts"
+    - if values["ink_descriptions"]
+      - firsts = year_in_review_firsts(values["first_ink_descriptions"], values["ink_descriptions"])
+      li
+        | You wrote #{year_in_review_count(values["ink_descriptions"], "ink description")}
+        - if firsts
+          |  (#{firsts})
+    - if values["brand_descriptions"]
+      - firsts = year_in_review_firsts(values["first_brand_descriptions"], values["brand_descriptions"])
+      li
+        | You wrote #{year_in_review_count(values["brand_descriptions"], "brand description")}
+        - if firsts
+          |  (#{firsts})
+    - if values["name_fixes"]
+      li You fixed #{year_in_review_count(values["name_fixes"], "ink name")}
+    - if values["colour_cleanups"]
+      li You cleaned up the colours of #{year_in_review_count(values["colour_cleanups"], "ink")}
+- else
+  p You improved #{year_in_review_count(values["items"], "ink or brand page")} on FPC.
+- if values["reach"].to_i.positive?
+  p class="mb-0"
+    ' These inks sit in
+    = year_in_review_count(values["reach"], "other member's collection", "other members' collections")
+    | , so your work is seen.

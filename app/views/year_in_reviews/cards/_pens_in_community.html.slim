@@ -1,0 +1,20 @@
+h3 class="fpc-yir-card__title" Your pens in the community
+dl class="fpc-yir-card__pairs mb-0"
+  - if values["most_shared"]
+    - pen = values["most_shared"]
+    - if pen["kind"] == "brand"
+      dt Your most shared brand
+      dd
+        ' Pens by
+        span class="fpc-yir-pen"= pen["name"]
+        span class="fpc-yir-card__aside"  #{year_in_review_collections(pen["owners"])}
+    - else
+      dt Most shared
+      dd
+        span class="fpc-yir-pen"= pen["name"]
+        span class="fpc-yir-card__aside"  #{year_in_review_collections(pen["owners"])}
+  - if values["rarest"]
+    dt Rarest
+    dd
+      span class="fpc-yir-pen"= values["rarest"]["name"]
+      span class="fpc-yir-card__aside"  #{year_in_review_collections(values["rarest"]["owners"])}

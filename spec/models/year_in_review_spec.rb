@@ -77,4 +77,26 @@ describe YearInReview do
       expect(described_class.released).to eq([released])
     end
   end
+
+  describe ".samples" do
+    it "returns the first members of each profile in each cohort by user id" do
+      cohort = create(:year_in_review_cohort)
+      other_cohort = create(:year_in_review_cohort)
+      p1 = Array.new(4) { create(:year_in_review, cohort:, profile: "P1") }
+      p2 = create(:year_in_review, cohort:, profile: "P2")
+      other = create(:year_in_review, cohort: other_cohort, profile: "P1")
+
+      samples = described_class.samples(per_profile: 3)
+
+      expect(
+        samples.map { |recap| [recap.year_in_review_cohort_id, recap.profile, recap.user_id] }
+      ).to eq(
+        [
+          *p1.map(&:user_id).sort.first(3).map { |id| [cohort.id, "P1", id] },
+          [cohort.id, "P2", p2.user_id],
+          [other_cohort.id, "P1", other.user_id]
+        ]
+      )
+    end
+  end
 end

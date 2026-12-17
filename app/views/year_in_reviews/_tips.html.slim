@@ -1,0 +1,22 @@
+section class="fpc-yir__section fpc-yir-tips" id="year-in-review-features-to-try" data-section="discover"
+  h2 class="fpc-yir__section-title" Features to try
+  - if tips.empty_state?
+    div class="fpc-yir__cards"
+      article class="card fpc-yir-card" data-tip="empty_state"
+        div class="card-body"
+          h3 class="fpc-yir-card__title" You've explored everything
+          p
+            ' Here is what's new: you can now love the ink reviews you found useful, and report a
+            | problem right from any ink or pen page.
+          p class="mb-0"= link_to "Browse inks", brands_path
+  - else
+    p class="fpc-yir__section-note" A few ideas to get even more out of FPC, picked for you.
+    div class="fpc-yir__cards"
+      - tips.shown.each do |tip|
+        = render "year_in_reviews/tip", tip:
+    - if tips.more.any?
+      details class="fpc-yir-tips__more"
+        summary More ideas
+        div class="fpc-yir__cards"
+          - tips.more.each do |tip|
+            = render "year_in_reviews/tip", tip:

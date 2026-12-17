@@ -18,6 +18,10 @@ class YearInReviewCohort < ApplicationRecord
     released_at.present?
   end
 
+  def visible_to?(user)
+    released? || user&.admin? || false
+  end
+
   def top_share(metric, value)
     share = exact_top_share(metric, value)
     share&.to_f

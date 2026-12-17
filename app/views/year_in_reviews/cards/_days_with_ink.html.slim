@@ -1,0 +1,11 @@
+h3 class="fpc-yir-card__title" Days with ink
+= render "year_in_reviews/stat", count: values["days"], word: "day"
+p You were busy with ink on #{year_in_review_count(values["days"], "day")} this year.
+- bars = year_in_review_month_bars(values["by_month"])
+- if bars.any?
+  div class="fpc-yir-months" role="img" aria-label="Days with ink per month: #{bars.map { |bar| "#{bar[:month]} #{bar[:count]}" }.join(", ")}"
+    - bars.each do |bar|
+      div class="fpc-yir-months__month" title="#{bar[:month]}: #{year_in_review_count(bar[:count], "day")}"
+        div class="fpc-yir-months__track"
+          div class="fpc-yir-months__bar" style="height: #{bar[:height]}%"
+        span class="fpc-yir-months__label" aria-hidden="true"= bar[:month].first

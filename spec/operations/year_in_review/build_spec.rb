@@ -179,6 +179,23 @@ describe YearInReview::Build do
       expect(YearInReview.count).to eq(0)
     end
 
+    it "previews an unsaved recap of the member" do
+      add_ink(user)
+
+      preview = described_class.new(user:, cohort:).preview
+
+      expect(preview).to be_new_record
+      expect(preview).to have_attributes(user:, cohort:, year: 2026, profile: "P5")
+      expect(preview.data["sections"]["collection"].first["type"]).to eq("collection")
+      expect(YearInReview.count).to eq(0)
+    end
+
+    it "previews nothing for a member without activity in the year" do
+      old_ink(user)
+
+      expect(described_class.new(user:, cohort:).preview).to be_nil
+    end
+
     it "counts what happened up to the cohort's cutoff" do
       add_ink(user, at: Time.utc(2026, 11, 12))
       add_ink(user, at: Time.utc(2026, 11, 13))
