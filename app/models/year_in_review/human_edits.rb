@@ -2,16 +2,19 @@ class YearInReview::HumanEdits
   ITEM_TYPES = %w[MacroCluster BrandCluster].freeze
   DESCRIPTION = "(?n)^description:".freeze
   FIRST_DESCRIPTION = "(?n)^description:\n-( '')?$".freeze
-  NAME_FIX = "(?n)^(manual_brand_name|manual_line_name|manual_ink_name|line_name_is_empty):".freeze
+  DESCRIPTION_REMOVED = "(?n)^description:\n(?:(?:[- ].*)?\n)*?-( '')?\n(?![- ])".freeze
+  NAME_FIELDS = [*MacroCluster::MANUAL_NAME_FIELDS, :line_name_is_empty].freeze
+  NAME_FIX = "(?n)^(#{NAME_FIELDS.join("|")}):".freeze
   COLOURS = "(?n)^ignored_colors:".freeze
   CATEGORIES = {
-    "ink_descriptions" => ["MacroCluster", DESCRIPTION],
-    "first_ink_descriptions" => ["MacroCluster", FIRST_DESCRIPTION],
-    "brand_descriptions" => ["BrandCluster", DESCRIPTION],
-    "first_brand_descriptions" => ["BrandCluster", FIRST_DESCRIPTION],
+    "ink_descriptions" => ["MacroCluster", DESCRIPTION, DESCRIPTION_REMOVED],
+    "first_ink_descriptions" => ["MacroCluster", FIRST_DESCRIPTION, DESCRIPTION_REMOVED],
+    "brand_descriptions" => ["BrandCluster", DESCRIPTION, DESCRIPTION_REMOVED],
+    "first_brand_descriptions" => ["BrandCluster", FIRST_DESCRIPTION, DESCRIPTION_REMOVED],
     "name_fixes" => ["MacroCluster", NAME_FIX],
     "colour_cleanups" => ["MacroCluster", COLOURS]
   }.freeze
+  KEYS = ["all", *CATEGORIES.keys].freeze
 
   attr_accessor :from, :to, :user_ids
 
@@ -47,19 +50,19 @@ class YearInReview::HumanEdits
 
   def counts_by_user
     editor_id = self.class.users_table[:id]
-    item_counts = [distinct_items, *CATEGORIES.keys.map { |category| distinct_items(category) }]
+    item_counts = KEYS.map { |key| distinct_items(key) }
 
     versions
       .group(editor_id)
       .pluck(editor_id, *item_counts)
-      .to_h { |user_id, *counts| [user_id, ["all", *CATEGORIES.keys].zip(counts).to_h] }
+      .to_h { |user_id, *counts| [user_id, KEYS.zip(counts).to_h] }
   end
 
   def totals
-    columns = ["all", *CATEGORIES.keys].flat_map { |key| total_columns(key) }
+    columns = KEYS.flat_map { |key| total_columns(key) }
     values = versions.pluck(*columns).first
 
-    ["all", *CATEGORIES.keys].each_with_index.to_h do |key, index|
+    KEYS.each_with_index.to_h do |key, index|
       [key, %w[versions editors items].zip(values[index * 3, 3]).to_h]
     end
   end
@@ -67,32 +70,30 @@ class YearInReview::HumanEdits
   private
 
   def total_columns(key)
-    category = key == "all" ? nil : key
     [
-      with_filter(Arel::Nodes::Count.new([Arel.star]), category),
-      with_filter(Arel::Nodes::Count.new([self.class.users_table[:id]], true), category),
-      distinct_items(category)
+      with_filter(Arel::Nodes::Count.new([Arel.star]), key),
+      with_filter(Arel::Nodes::Count.new([self.class.users_table[:id]], true), key),
+      distinct_items(key)
     ]
   end
 
-  def distinct_items(category = nil)
+  def distinct_items(key)
     item =
       Arel::Nodes::NamedFunction.new(
         "ROW",
         [self.class.versions_table[:item_type], self.class.versions_table[:item_id]]
       )
-    with_filter(Arel::Nodes::Count.new([item], true), category)
+    with_filter(Arel::Nodes::Count.new([item], true), key)
   end
 
-  def with_filter(aggregate, category)
-    return aggregate unless category
+  def with_filter(aggregate, key)
+    return aggregate if key == "all"
 
-    item_type, pattern = CATEGORIES.fetch(category)
-    versions_table = self.class.versions_table
-    aggregate.filter(
-      versions_table[:item_type].eq(item_type).and(
-        versions_table[:object_changes].matches_regexp(pattern)
-      )
-    )
+    item_type, pattern, excluded_pattern = CATEGORIES.fetch(key)
+    changes = self.class.versions_table[:object_changes]
+    condition =
+      self.class.versions_table[:item_type].eq(item_type).and(changes.matches_regexp(pattern))
+    condition = condition.and(changes.does_not_match_regexp(excluded_pattern)) if excluded_pattern
+    aggregate.filter(condition)
   end
 end
