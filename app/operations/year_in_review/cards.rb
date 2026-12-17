@@ -485,18 +485,18 @@ class YearInReview::Cards
 
     examples =
       values[:inks]
+        .sort_by { |entry| [-entry[:members_since], entry[:collected_ink_id]] }
         .filter_map do |entry|
           ink = snapshot.ink(entry[:collected_ink_id])
           next unless ink && visible?(ink)
 
-          ink_reference(ink).merge(members_since: entry[:members_since])
+          ink_reference(ink).merge(positive(members_since: entry[:members_since]))
         end
-        .sort_by { |entry| [-entry[:members_since], entry[:collected_ink_id]] }
         .first(FIRST_ON_FPC_EXAMPLES)
     card(
       :first_on_fpc,
       inks: values[:inks].size,
-      members_since: values[:members_since],
+      **positive(members_since: values[:members_since]),
       examples: examples.presence
     )
   end

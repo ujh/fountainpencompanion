@@ -296,8 +296,9 @@ eligible. `attributes` returns the same values without saving (for a dry run or 
 
 The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
 (`user_ids: [user.id]`) and reads the member's inks, pens and fills with `YearInReview::Snapshot`. It
-takes about 20 to 300 ms per member on the production copy, most of it in `Activity`. Rankings are read
-from the cohort's frozen histograms, so a build never changes them.
+takes about 20 to 300 ms per member on the production copy, most of it in `Activity`, and up to about
+0.9 s for members with thousands of inks. Rankings are read from the cohort's frozen histograms, so a
+build never changes them.
 
 ### Data
 

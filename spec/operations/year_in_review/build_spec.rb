@@ -342,6 +342,15 @@ describe YearInReview::Build do
       )
     end
 
+    it "has no collection card when nothing is left in the collection at the cutoff" do
+      add_ink(user, archived_on: Date.new(2026, 9, 1))
+
+      recap = recap_for
+
+      expect(types(recap, "collection")).not_to include("collection")
+      expect(card(recap, "added")).to eq("inks" => 1, "inks_by_kind" => { "bottle" => 1 })
+    end
+
     it "shows what an existing member added, worded as added" do
       add_ink(user, kind: "sample")
       add_pen(user)
@@ -356,6 +365,31 @@ describe YearInReview::Build do
         },
         "pens" => 1
       )
+    end
+
+    it "has no added card when an existing member added nothing" do
+      fill(user, on: Date.new(2026, 3, 1))
+
+      recap = recap_for
+
+      expect(card(recap, "collection")).to eq(
+        "inks" => 1,
+        "inks_by_kind" => {
+          "bottle" => 1
+        },
+        "pens" => 1
+      )
+      expect(types(recap, "collection")).not_to include("added")
+    end
+
+    it "has no catalogued so far card when a new member added nothing" do
+      newcomer = member(created_at: Time.utc(2026, 1, 1))
+      fill(newcomer, on: Date.new(2026, 3, 1))
+
+      recap = recap_for(newcomer)
+
+      expect(card(recap, "fills")).to include("fills" => 1)
+      expect(types(recap, "collection")).not_to include("catalogued_so_far", "collection", "added")
     end
 
     it "merges the collection and the additions of a new member into one card" do
@@ -698,6 +732,32 @@ describe YearInReview::Build do
       )
     end
 
+    it "leaves out the members who followed when nobody added the ink after the member" do
+      cluster = create(:macro_cluster, brand_name: "New", line_name: "", ink_name: "Ink")
+      first = clustered_ink(user, cluster, at: Time.utc(2026, 2, 1))
+      clustered_ink(member, cluster, at: Time.utc(2026, 11, 13))
+
+      expect(card(recap_for, "first_on_fpc")).to eq(
+        "inks" => 1,
+        "examples" => [
+          {
+            "name" => "New Ink",
+            "collected_ink_id" => first.id,
+            "macro_cluster_id" => cluster.id,
+            "hex" => "#40e0d0"
+          }
+        ]
+      )
+    end
+
+    it "has no first on FPC card when another member added the ink first" do
+      cluster = create(:macro_cluster)
+      clustered_ink(member, cluster, at: Time.utc(2026, 1, 1))
+      clustered_ink(user, cluster, at: Time.utc(2026, 2, 1))
+
+      expect(types(recap_for)).not_to include("first_on_fpc")
+    end
+
     it "counts loves given and problems reported" do
       create(:ink_review_love, user:, created_at: Time.utc(2026, 6, 3))
       create(:error_report, user:, created_at: Time.utc(2026, 6, 3))
@@ -724,20 +784,55 @@ describe YearInReview::Build do
   end
 
   describe "rankings" do
-    it "ranks fills, distinct inks and usage days against the frozen histograms" do
+    it "ranks fills, distinct inks and usage days, but not the days with ink" do
+      cohort.update!(
+        distributions: {
+          "fills" => {
+            "n" => 100,
+            "hist" => [[1, 75], [3, 25]]
+          },
+          "distinct_inks_filled" => {
+            "n" => 100,
+            "hist" => [[1, 95], [2, 5]]
+          },
+          "usage_days" => {
+            "n" => 100,
+            "hist" => [[1, 90], [10, 9], [20, 1]]
+          },
+          "active_days" => {
+            "n" => 100,
+            "hist" => [[1, 99], [12, 1]]
+          }
+        }
+      )
+      ink = old_ink(user)
+      pen = old_pen(user)
+      first = fill(user, ink:, pen:, on: Date.new(2026, 3, 1))
+      second = fill(user, pen:, on: Date.new(2026, 3, 1))
+      fill(user, ink:, pen:, on: Date.new(2026, 3, 2))
+      [first, second].each { |filled| use_on_days(filled, 10) }
+
+      expect(cards(recap_for, "rankings")).to eq(
+        [
+          { "type" => "ranking", "values" => { "metric" => "fills", "bucket" => 25 } },
+          {
+            "type" => "ranking",
+            "values" => {
+              "metric" => "distinct_inks_filled",
+              "bucket" => 5
+            }
+          },
+          { "type" => "ranking", "values" => { "metric" => "usage_days", "bucket" => 10 } }
+        ]
+      )
+    end
+
+    it "ranks against the histograms of a reloaded cohort" do
       cohort.update!(
         distributions: {
           "fills" => {
             "n" => 10,
             "hist" => [[1, 5], [3, 3], [9, 2]]
-          },
-          "distinct_inks_filled" => {
-            "n" => 100,
-            "hist" => [[1, 99], [14, 1]]
-          },
-          "active_days" => {
-            "n" => 10,
-            "hist" => [[1, 9], [2, 1]]
           }
         }
       )
@@ -893,7 +988,7 @@ describe YearInReview::Build do
         "collected_ink_id" => public_inks.first.id
       )
       expect(card(recap, "milestone", data: share)).to eq("count" => 10)
-      expect(card(recap, "first_on_fpc", data: share)).to eq("inks" => 1, "members_since" => 0)
+      expect(card(recap, "first_on_fpc", data: share)).to eq("inks" => 1)
       expect(card(recap, "collection", data: share)).to eq(card(recap, "collection"))
     end
 
