@@ -28,10 +28,7 @@ class YearInReview::Community
         swatches:
           ranked_inks.first(SWATCHES).map { |ink| ink.slice(:name, :hex, :macro_cluster_id) }
       },
-      brands: {
-        top: top_brands,
-        long_tail: long_tail
-      },
+      brands: { top: top_brands, long_tail: long_tail }.compact,
       pens: pens,
       rhythm: rhythm,
       built_by_the_community:
@@ -195,12 +192,8 @@ class YearInReview::Community
 
   def colour_families
     inks = CollectedInk.arel_table
-    rows =
-      fills_relation
-        .joins(:collected_ink)
-        .where(collected_inks: { private: false })
-        .group(inks[:color], inks[:cluster_color], fills_table[:user_id])
-        .pluck(inks[:color], inks[:cluster_color], fills_table[:user_id], count_all)
+    columns = [inks[:color], inks[:cluster_color], fills_table[:user_id]]
+    rows = public_clustered_fills.group(*columns).pluck(*columns, count_all)
     families = Hash.new { |hash, key| hash[key] = { fills: 0, members: Set.new } }
     rows.each do |color, cluster_color, user_id, count|
       family = family_of(color, cluster_color)

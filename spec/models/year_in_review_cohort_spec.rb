@@ -115,8 +115,8 @@ describe YearInReviewCohort do
     it "returns the linked ids of the community page that still exist, in one query" do
       ink = create(:macro_cluster)
       deleted_ink = create(:macro_cluster)
-      brand = create(:brand_cluster)
-      pen = create(:pens_model)
+      brand = create(:brand_cluster, id: deleted_ink.id + 1)
+      pen = create(:pens_model, id: deleted_ink.id + 2)
       cohort =
         create(
           :year_in_review_cohort,
