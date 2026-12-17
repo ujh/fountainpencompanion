@@ -73,9 +73,7 @@ describe YearInReview::Trends do
         catalogue_edits: [1, 1],
         inks_first_on_fpc: [1, 1]
       },
-      colour_shares: {
-        "teal" => [1.0, 1.0]
-      },
+      colour_shares: [{ family: "teal", shares: [1.0, 1.0] }],
       note: "based on data still in FPC"
     )
   end
@@ -118,8 +116,7 @@ describe YearInReview::Trends do
       years: [],
       series: {
       },
-      colour_shares: {
-      },
+      colour_shares: [],
       note: "based on data still in FPC"
     )
   end
@@ -222,6 +219,29 @@ describe YearInReview::Trends do
         members_who_filled: [2, 2, nil]
       )
     end
+
+    it "leaves out a year's colour share with fewer members behind it than the threshold" do
+      colours = %w[#1b75d9 #9a1c76]
+      [2024, 2025].each do |year|
+        2.times do
+          user = member
+          colours.each do |color|
+            ink = ink_in(user, year, color:, micro_cluster: clustered)
+            fill_in(user, on: Date.new(year, 6, 1), ink:)
+          end
+        end
+      end
+      loner = member
+      purple_ink = ink_in(loner, 2026, color: colours.last, micro_cluster: clustered)
+      2.times { |day| fill_in(loner, on: Date.new(2026, 6, day + 1), ink: purple_ink) }
+
+      result = trends
+
+      expect(result[:colour_shares]).to eq(
+        [{ family: "blue", shares: [0.5, 0.5, nil] }, { family: "purple", shares: [0.5, 0.5, nil] }]
+      )
+      expect(result).not_to have_key(:rising_colour)
+    end
   end
 
   describe "degenerate series" do
@@ -235,8 +255,8 @@ describe YearInReview::Trends do
   end
 
   describe "colours" do
-    def fill_colour(user, on:, color:, **attributes)
-      fill_in(user, on:, ink: ink_in(user, on.year, color:, **attributes))
+    def fill_colour(user, on:, color:, micro_cluster: clustered, **attributes)
+      fill_in(user, on:, ink: ink_in(user, on.year, color:, micro_cluster:, **attributes))
     end
 
     it "shares each year's public fills out by colour family and finds the rising colour" do
@@ -253,13 +273,27 @@ describe YearInReview::Trends do
 
       result = trends
 
-      expect(result[:colour_shares]).to eq("purple" => [0.5, 0.75], "blue" => [0.5, 0.25])
+      expect(result[:colour_shares]).to eq(
+        [{ family: "purple", shares: [0.5, 0.75] }, { family: "blue", shares: [0.5, 0.25] }]
+      )
       expect(result[:rising_colour]).to eq(
         family: "purple",
         share: 0.75,
         previous_share: 0.5,
         change: 0.25
       )
+    end
+
+    it "leaves out fills of inks outside a micro cluster that is not ignored" do
+      user = member
+      ignored = clustered.tap { |micro_cluster| micro_cluster.update!(ignored: true) }
+      [2025, 2026].each do |year|
+        fill_colour(user, on: Date.new(year, 6, 1), color: "#1b75d9")
+        fill_colour(user, on: Date.new(year, 6, 1), color: "#9a1c76", micro_cluster: nil)
+        fill_colour(user, on: Date.new(year, 6, 1), color: "#d91b1b", micro_cluster: ignored)
+      end
+
+      expect(trends[:colour_shares]).to eq([{ family: "blue", shares: [1.0, 1.0] }])
     end
 
     it "has no rising colour when no family's share grew" do
