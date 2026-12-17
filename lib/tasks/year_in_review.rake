@@ -6,6 +6,14 @@ namespace :year_in_review do
       abort "YEAR must be a year, e.g. YEAR=2026"
     end
 
+  cutoff_on_from_env =
+    lambda do
+      cutoff_on = ENV["CUTOFF_ON"].presence
+      Date.iso8601(cutoff_on).iso8601 if cutoff_on
+    rescue Date::Error
+      abort "CUTOFF_ON must be a date, e.g. CUTOFF_ON=2026-12-31"
+    end
+
   cohort_from_env =
     lambda do
       year = year_from_env.call
@@ -16,7 +24,8 @@ namespace :year_in_review do
   desc "Enqueue the generation of the Year in Review of YEAR (optional CUTOFF_ON=YYYY-MM-DD)"
   task generate: :environment do
     year = year_from_env.call
-    GenerateYearInReviews.perform_async(year, ENV["CUTOFF_ON"].presence)
+    cutoff_on = cutoff_on_from_env.call
+    GenerateYearInReviews.perform_async(year, cutoff_on)
     puts "Enqueued the Year in Review generation for #{year}"
   end
 

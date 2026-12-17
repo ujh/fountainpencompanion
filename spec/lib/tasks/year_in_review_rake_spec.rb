@@ -60,6 +60,18 @@ describe "year_in_review rake tasks" do
       expect(GenerateYearInReviews.jobs.map { |job| job["args"] }).to eq([[2026, "2026-11-13"]])
     end
 
+    it "passes the cutoff on in ISO 8601" do
+      run_task(:generate, YEAR: "2026", CUTOFF_ON: "20261113")
+
+      expect(GenerateYearInReviews.jobs.map { |job| job["args"] }).to eq([[2026, "2026-11-13"]])
+    end
+
+    it "needs a valid cutoff on" do
+      expect_abort(:generate, "CUTOFF_ON must be a date", YEAR: "2026", CUTOFF_ON: "2026-13-01")
+      expect_abort(:generate, "CUTOFF_ON must be a date", YEAR: "2026", CUTOFF_ON: "yesterday")
+      expect(GenerateYearInReviews.jobs).to be_empty
+    end
+
     it "needs a year" do
       expect_abort(:generate, "Set YEAR")
       expect_abort(:generate, "YEAR must be a year", YEAR: "last")
