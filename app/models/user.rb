@@ -25,6 +25,7 @@ class User < ApplicationRecord
   has_many :error_reports, dependent: :delete_all
   has_many :leader_board_rows, dependent: :destroy
   has_many :agent_logs, as: :owner, dependent: :destroy
+  has_many :year_in_reviews, dependent: :delete_all
 
   validates :name, length: { in: 1..100, allow_blank: true }
   validate :time_zone_valid

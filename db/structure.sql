@@ -1428,6 +1428,84 @@ ALTER SEQUENCE public.web_page_for_reviews_id_seq OWNED BY public.web_page_for_r
 
 
 --
+-- Name: year_in_review_cohorts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.year_in_review_cohorts (
+    id bigint NOT NULL,
+    year integer NOT NULL,
+    generated_at timestamp(6) without time zone NOT NULL,
+    cutoff_on date NOT NULL,
+    released_at timestamp(6) without time zone,
+    rules jsonb DEFAULT '{}'::jsonb NOT NULL,
+    distributions jsonb DEFAULT '{}'::jsonb NOT NULL,
+    community jsonb DEFAULT '{}'::jsonb NOT NULL,
+    user_count integer DEFAULT 0 NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: year_in_review_cohorts_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.year_in_review_cohorts_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: year_in_review_cohorts_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.year_in_review_cohorts_id_seq OWNED BY public.year_in_review_cohorts.id;
+
+
+--
+-- Name: year_in_reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.year_in_reviews (
+    id bigint NOT NULL,
+    user_id bigint NOT NULL,
+    year_in_review_cohort_id bigint NOT NULL,
+    year integer NOT NULL,
+    profile character varying,
+    data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    share_data jsonb DEFAULT '{}'::jsonb NOT NULL,
+    share_options jsonb DEFAULT '{"pen": true, "name": false}'::jsonb NOT NULL,
+    share_token character varying,
+    published_at timestamp(6) without time zone,
+    generated_at timestamp(6) without time zone NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: year_in_reviews_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.year_in_reviews_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: year_in_reviews_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.year_in_reviews_id_seq OWNED BY public.year_in_reviews.id;
+
+
+--
 -- Name: you_tube_channels; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1703,6 +1781,20 @@ ALTER TABLE ONLY public.versions ALTER COLUMN id SET DEFAULT nextval('public.ver
 --
 
 ALTER TABLE ONLY public.web_page_for_reviews ALTER COLUMN id SET DEFAULT nextval('public.web_page_for_reviews_id_seq'::regclass);
+
+
+--
+-- Name: year_in_review_cohorts id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_review_cohorts ALTER COLUMN id SET DEFAULT nextval('public.year_in_review_cohorts_id_seq'::regclass);
+
+
+--
+-- Name: year_in_reviews id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_reviews ALTER COLUMN id SET DEFAULT nextval('public.year_in_reviews_id_seq'::regclass);
 
 
 --
@@ -2006,6 +2098,22 @@ ALTER TABLE ONLY public.versions
 
 ALTER TABLE ONLY public.web_page_for_reviews
     ADD CONSTRAINT web_page_for_reviews_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: year_in_review_cohorts year_in_review_cohorts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_review_cohorts
+    ADD CONSTRAINT year_in_review_cohorts_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: year_in_reviews year_in_reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_reviews
+    ADD CONSTRAINT year_in_reviews_pkey PRIMARY KEY (id);
 
 
 --
@@ -2612,6 +2720,34 @@ CREATE INDEX index_web_page_for_reviews_on_url ON public.web_page_for_reviews US
 
 
 --
+-- Name: index_year_in_review_cohorts_on_year; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_year_in_review_cohorts_on_year ON public.year_in_review_cohorts USING btree (year);
+
+
+--
+-- Name: index_year_in_reviews_on_share_token; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_year_in_reviews_on_share_token ON public.year_in_reviews USING btree (share_token);
+
+
+--
+-- Name: index_year_in_reviews_on_user_id_and_year; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_year_in_reviews_on_user_id_and_year ON public.year_in_reviews USING btree (user_id, year);
+
+
+--
+-- Name: index_year_in_reviews_on_year_in_review_cohort_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_year_in_reviews_on_year_in_review_cohort_id ON public.year_in_reviews USING btree (year_in_review_cohort_id);
+
+
+--
 -- Name: index_you_tube_channels_on_channel_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2704,6 +2840,14 @@ ALTER TABLE ONLY public.ink_review_submissions
 
 
 --
+-- Name: year_in_reviews fk_rails_552010e517; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_reviews
+    ADD CONSTRAINT fk_rails_552010e517 FOREIGN KEY (user_id) REFERENCES public.users(id);
+
+
+--
 -- Name: ink_reviews fk_rails_5569a8a900; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2757,6 +2901,14 @@ ALTER TABLE ONLY public.ink_reviews
 
 ALTER TABLE ONLY public.ink_review_loves
     ADD CONSTRAINT fk_rails_7d0e4917a5 FOREIGN KEY (ink_review_id) REFERENCES public.ink_reviews(id) ON DELETE CASCADE;
+
+
+--
+-- Name: year_in_reviews fk_rails_818723ad50; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_reviews
+    ADD CONSTRAINT fk_rails_818723ad50 FOREIGN KEY (year_in_review_cohort_id) REFERENCES public.year_in_review_cohorts(id);
 
 
 --
@@ -2902,6 +3054,7 @@ ALTER TABLE ONLY public.collected_inks
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261217120000'),
 ('20261204120000'),
 ('20261116130000'),
 ('20261114133635'),
