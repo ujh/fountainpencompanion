@@ -11,7 +11,8 @@ The data layer of a yearly recap for members. What exists so far:
   profile and the "Features to try" tips of the private page, with their check when the page is shown;
 - the generation run that builds the cohort and every member's recap, and the rake tasks that start it,
   release a year and show its state;
-- the member's private page, its release gate, and an admin preview of any member's recap.
+- the member's private page, its release gate, and an admin preview of any member's recap;
+- the public community page of the year, the dashboard banner and the pages' link preview tags.
 
 ## Tables
 
@@ -500,15 +501,17 @@ the page costs the same few queries whatever the recap holds.
 
 | Visitor                    | Before the release (`released_at` `NULL`) | After the release                        |
 | -------------------------- | ----------------------------------------- | ---------------------------------------- |
-| Logged out                 | 404                                       | Redirect to sign in                      |
+| Logged out                 | 404                                       | Redirect to the community page           |
 | Member with a recap        | 404                                       | The recap                                |
-| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers; no tips |
+| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and a link to the community page; no tips |
 | Admin                      | Like a member after the release, with a "Not released yet" notice | Like a member              |
 | Any year without a cohort  | 404                                       | 404                                      |
 
-`YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin.
+`YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin. The
+`VisibleYearInReviewCohort` controller concern applies it to the private and the community page.
 
-The page renders `data` only; `share_data` is for the share card. The sections come in a fixed order
+The page renders `data` only; `share_data` is for the share card. It links to the community page
+above the recap. The sections come in a fixed order
 (`your_year`, `collection`, `contributions`, `rankings`; `YearInReviewsHelper::YEAR_IN_REVIEW_SECTIONS`),
 whatever order jsonb returns, and a section without cards is left out. Each card is rendered by the
 partial its `type` names in `YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS`
@@ -537,3 +540,72 @@ that member's stored recap with the same partials in the application layout, rel
 the member page's "Only you can see this page". For a member without a stored recap it builds one with
 `YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
 says that the member is not eligible or had no activity in the year.
+
+## Community page
+
+`/year_in_review/:year/community` (`YearInReviewCommunitiesController#show`) is the public page of the
+community's year. It has the private page's release gate: before the release it is a 404 for everyone
+but admins (who see the "Not released yet" notice); after it anyone can see it, logged in or not.
+Logged-out visitors of `/year_in_review/:year` are redirected here after the release. Members get a
+link to their own recap, visitors a sign-up link.
+
+The page renders `cohort.community` only (string keys), in this order; a section, or a part of one,
+that is not stored is left out, so a section below its privacy threshold simply does not show and the
+page never says "0":
+
+| Section                  | From                                  | Shows                                                                     |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------- |
+| `hero`                   | `hero`                                | Active members, fills, distinct inks filled                               |
+| `numbers`                | `numbers`                             | Each count with the members behind it                                     |
+| `top_inks`               | `top_inks`                            | The first is the ink of the year (large swatch, members and fills), then the rest of the top 10 |
+| `breakout_inks`          | `breakout_inks`                       | Name and owners; a folded release line as its name, ink count, median owners ("about N each") and its swatches |
+| `colours`                | `colours`                             | Family shares as bars in a generic colour per family; the swatch strip of the most filled inks |
+| `brands`                 | `brands`                              | Top brands with their share of fills; the long tail share and brands filled |
+| `pens`                   | `pens`                                | Top models by members, labelled "among pens matched to a model" with `model_coverage` |
+| `rhythm`                 | `rhythm`                              | Busiest weekday and weekday shares for fills and usage; the 1st of the month |
+| `built_by_the_community` | `built_by_the_community`              | Counts only, never names                                                  |
+| `trends`                 | `trends`                              | One bar chart per series and per colour family, the rising colour        |
+
+- Shares are stored as fractions and shown as percentages with at most one decimal.
+- Names are escaped; swatches are inline `style` attributes and only six-digit hex colours are used.
+- Links to ink (`/inks/:id`), brand (`/brands/:id`) and pen model (`/pen_models/:id`) pages are shown
+  only for ids in `YearInReviewCohort#existing_link_ids`, called once per page (one query); a deleted
+  item keeps its name without a link.
+- Trends are plain CSS bars (no JavaScript, no chart library). A `nil` value is drawn as an empty,
+  dashed gap, not as zero; each chart has an `aria-label` with every year's value. Every trend is
+  labelled with `trends["note"]` ("based on data still in FPC"). Catalogue edits carry the caveat that
+  edits are only recorded since mid-2023, and inks new to FPC that the first years are inflated because
+  the catalogue was empty; the page shows no growth figures. Only the series named in
+  `YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_TRENDS` are shown, in that order; the colour families
+  keep the stored order.
+
+On the production copy the 2025 page takes two queries (the cohort and the links) and about 50 ms.
+
+## Dashboard banner
+
+The dashboard shows a banner to a member with a recap of a released year, from the release until the
+end of February of the following year (in the member's time zone). It links to the member's recap and
+the community page. `YearInReview.banner_year(on:)` looks the year up with one query on the member's
+recaps (the `user_id, year` index), the newest year if there are several.
+
+## Link previews
+
+Both pages set Open Graph and Twitter tags through `content_for :head` (`year_in_reviews/_meta`):
+`og:title`, `og:description`, `og:url`, `og:image` (an absolute URL, 1200×630) and
+`twitter:card=summary_large_image`. The community page's description has the `hero` numbers and the
+ink of the year. The private page and the page without a recap share one generic description, with no
+member data.
+
+`og:image` is the static `public/images/year_in_review/<year>-community.png`, or
+`public/images/year_in_review/community.png` when the year has none (such as 2025, which is test data
+only). Each PNG is built from the SVG next to it (title, subtitle and a strip of generic colour
+swatches; no data) with ImageMagick on macOS. ImageMagick's own SVG renderer finds no fonts by name, so
+the command passes the font file:
+
+```
+cd public/images/year_in_review
+magick -font "/System/Library/Fonts/Supplemental/Georgia Bold.ttf" 2026-community.svg -strip PNG24:2026-community.png
+magick -font "/System/Library/Fonts/Supplemental/Georgia Bold.ttf" community.svg -strip PNG24:community.png
+```
+
+For a new year, copy `2026-community.svg`, change the year in the title and run the same command.

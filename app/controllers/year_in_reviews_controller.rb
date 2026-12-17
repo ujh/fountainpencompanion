@@ -1,6 +1,7 @@
 class YearInReviewsController < ApplicationController
-  before_action :find_visible_cohort
-  before_action :authenticate_user!
+  include VisibleYearInReviewCohort
+
+  before_action :send_visitors_to_community
 
   def show
     @recap = current_user.year_in_reviews.find_by(cohort: @cohort)
@@ -14,8 +15,7 @@ class YearInReviewsController < ApplicationController
 
   private
 
-  def find_visible_cohort
-    @cohort = YearInReviewCohort.find_by!(year: params[:year])
-    raise ActiveRecord::RecordNotFound unless @cohort.visible_to?(current_user)
+  def send_visitors_to_community
+    redirect_to year_in_review_community_path(@cohort.year) unless user_signed_in?
   end
 end
