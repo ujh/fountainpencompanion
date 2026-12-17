@@ -4,9 +4,10 @@ The data layer of a yearly recap for members. What exists so far:
 
 - the tables that will hold one frozen recap per member and one cohort row per year;
 - the rules that tell what members did from what the system did on their account;
-- the time window of a year, the population of members who get a recap, and their activity in the year.
+- the time window of a year, the population of members who get a recap, and their activity in the year;
+- the cohort row of a year: frozen ranking histograms and the numbers of the community page.
 
-Nothing generates or shows a recap yet.
+Nothing builds the per-member recaps or shows anything yet.
 
 ## Tables
 
@@ -172,3 +173,71 @@ ink of a non-spam member in a micro cluster that is not ignored, when it was add
 entry has the `collected_ink_id`, the `macro_cluster_id`, the ink's `private` flag (private inks may only
 be named on the member's private page) and `members_since`, the other non-spam members who added the
 ink before the cutoff. `members_since` next to `inks` counts each of those members once.
+
+## Cohort
+
+`YearInReview::BuildCohort.new(year:, cutoff_on: Time.now.utc.to_date).perform` builds the window, runs
+`Activity` for every eligible member once, and writes the year's cohort row. It returns the cohort.
+`attributes` returns the same values without saving (for a dry run). A second run for the same year
+updates the same row (same id) and keeps `released_at`; other years are not touched.
+
+| Column          | Value                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `cutoff_on`     | `window.cutoff`: the date the run was given, clamped to the year                           |
+| `generated_at`  | When the run ran                                                                           |
+| `user_count`    | Eligible members (the population)                                                          |
+| `rules`         | Rule version, cutoff, population and system rules in words, thresholds, ranked metrics     |
+| `distributions` | Histograms of the ranked metrics                                                           |
+| `community`     | The community page numbers (below)                                                         |
+
+Everything is frozen: data added, changed or deleted after the run changes nothing in the row until the
+next run.
+
+### Rankings
+
+The ranked metrics are `fills`, `distinct_inks_filled` and `usage_days` (from `Activity`). Each
+histogram covers the eligible members with at least one of the metric, the admin included, and is stored
+as `{"n" => people, "hist" => [[value, people], ...]}` sorted by value: arrays, so values stay numbers
+in jsonb. A metric with fewer than 50 people (`BuildCohort::DISTRIBUTION_MIN_PEOPLE`) gets no histogram,
+so nobody is ranked on it.
+
+- `YearInReviewCohort#top_share(metric, value)` is the share of the histogram's people whose value is at
+  least `value` (ties count as at least). A value missing from the histogram (a late build) is looked up
+  the same way. It is `nil` for `nil` or 0 and for a metric without a histogram.
+- `YearInReviewCohort#ranking_bucket(metric, value)` is the smallest of Top 1, 5, 10, 25 and 50 (%) that
+  holds the share, compared exactly, or `nil` below the top half.
+
+### Community numbers
+
+`YearInReview::Community.new(window:, activity:).perform` computes the `community` hash from the
+`Activity` rows and the `Population` events, so it counts the same members and leaves out the same
+system activity (automatic review submissions, edits without a member `whodunnit`, admin and rejected
+suggester runs). Counts include private inks. Everything that names or colours an ink, or derives from
+inks (top inks, breakout inks, colour families, brands, distinct inks filled), counts public inks
+(`private = false`) in micro clusters that are not ignored only. Contributors are never named.
+
+Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing below them is stored:
+
+| Threshold         | Minimum                                                         |
+| ----------------- | --------------------------------------------------------------- |
+| `named_item`      | 20 distinct members behind a named ink, brand or pen model      |
+| `breakout_owners` | 25 distinct owners of a breakout ink                            |
+| `aggregate`       | 10 members behind any count or share; otherwise it is left out  |
+| `day_level`       | 50 members behind a day-level fact (fills on the 1st)           |
+
+| Key                      | Content                                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `hero`                   | `active_members` (eligible), `fills`, `distinct_inks_filled` (public macro clusters)                            |
+| `numbers`                | `fills`, `usage_records`, `inks_added`, `pens_added`, `samples_finished`, `pens_rehomed`, `new_members`, each `{count, members}` |
+| `top_inks`               | Up to 10 inks by distinct members who filled them, then fills: `name`, `hex`, `macro_cluster_id`, `members`, `fills`; the first is the ink of the year |
+| `breakout_inks`          | Up to 10 inks first added to FPC in the window (oldest ink of a non-spam member in the cluster, private ones included), by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Three or more of one release line (brand and line, without a trailing `#NN`) fold into `{release_line, ink_count, owners, median_owners, hexes, first_added_on}` |
+| `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out); `swatches`: the 12 most filled inks |
+| `brands`                 | `top`: up to 10 brands by public fills (`share` of public clustered fills); `long_tail`: `share` of fills outside the 10 brands with the most owners before the year, and `brands_filled` |
+| `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
+| `rhythm`                 | `fills` and `usage`: `busiest` weekday and `shares` per weekday; `first_of_month`: share of fills on the 1st      |
+| `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
+
+Names, hexes and counts are stored as they were at the run. Ids are for links only: a page links an
+item only if it still exists. `YearInReviewCohort#existing_link_ids` collects every `macro_cluster_id`,
+`brand_cluster_id` and `pens_model_id` in `community` and returns the ones that still exist,
+`{"macro_cluster_id" => Set, ...}`, with one query.
