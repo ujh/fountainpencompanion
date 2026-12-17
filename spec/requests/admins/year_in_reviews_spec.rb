@@ -137,6 +137,10 @@ describe Admins::YearInReviewsController do
         "Admin preview of user #{previewed.id}'s 2026 recap.",
         "Stored recap, profile P1"
       )
+      expect(document.at_css(".fpc-yir__intro").text.squish).to start_with(
+        "It counts everything from 1 January 2026"
+      )
+      expect(response.body).not_to include("Only you can see this page")
       YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.each_key do |type|
         expect(document.css("[data-card='#{type}']")).to be_present, "#{type} is missing"
       end
@@ -158,14 +162,16 @@ describe Admins::YearInReviewsController do
       expect(response.body).to include("Preview Ink")
     end
 
-    it "says so when the member has no activity in the year" do
+    it "says so when the member is not eligible or had no activity in the year" do
       quiet = member
       sign_in(admin)
 
       get "/admins/year_in_reviews/2026/users/#{quiet.id}"
 
       expect(response).to be_successful
-      expect(response.body).to include("They had no activity in the year, so they get no recap.")
+      expect(document.at_css(".fpc-yir-preview").text.squish).to include(
+        "They are not eligible or had no activity in the year, so they get no recap."
+      )
       expect(response.body).not_to include("data-card")
     end
 
