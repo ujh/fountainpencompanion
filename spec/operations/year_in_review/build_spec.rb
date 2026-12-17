@@ -1050,4 +1050,42 @@ describe YearInReview::Build do
       expect(recap_for(other).share_data).not_to have_key("favourite_pen")
     end
   end
+
+  describe "features to try" do
+    it "freezes the member's tips in the private data and never in the share data" do
+      cluster = create(:macro_cluster, brand_cluster: create(:brand_cluster))
+      old_ink(user, micro_cluster: create(:micro_cluster, macro_cluster: cluster))
+      add_pen(user)
+
+      recap = recap_for
+      expected =
+        YearInReview::Tips
+          .new(window: YearInReview::Window.for_cohort(cohort), user_ids: [user.id])
+          .perform
+          .fetch(user.id)
+          .map(&:as_json)
+
+      expect(recap.data["discover"]).to eq(expected)
+      expect(recap.data["discover"].map { |tip| tip["key"] }).to include("write_description")
+      expect(recap.share_data).not_to have_key("discover")
+      share_json = recap.share_data.to_json
+      expect(share_json).not_to include("\"lane\"", "\"check\"", "write_description")
+      YearInReview::Tip::DEFINITIONS.each_value do |definition|
+        expect(share_json).not_to include(definition[:title])
+      end
+    end
+
+    it "stores an empty list for a member with nothing left to try" do
+      user.update!(name: "Moni", preferences: { "dashboard_widgets" => [] })
+      ink = add_ink(user)
+      pen = add_pen(user)
+      fill(user, ink:, pen:, on: Date.new(2020, 1, 1), archived_on: Date.new(2020, 2, 1))
+      fill(user, ink:, pen:, on: Date.new(2020, 2, 1), archived_on: Date.new(2020, 3, 1))
+      run_suggester(user, at: Time.utc(2025, 1, 1))
+      create(:ink_review_love, user:)
+      create(:error_report, user:)
+
+      expect(recap_for.data["discover"]).to eq([])
+    end
+  end
 end

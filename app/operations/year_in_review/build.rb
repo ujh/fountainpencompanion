@@ -47,6 +47,10 @@ class YearInReview::Build
     @snapshot ||= YearInReview::Snapshot.new(user:, window:)
   end
 
+  def tips
+    YearInReview::Tips.new(window:, user_ids: [user.id]).perform.fetch(user.id)
+  end
+
   def cards(audience)
     YearInReview::Cards.new(activity:, snapshot:, cohort:, audience:)
   end
@@ -58,7 +62,8 @@ class YearInReview::Build
       member_since: activity[:member_since],
       new_member: activity[:new_member],
       activity_profile: activity_profile,
-      sections:
+      sections:,
+      discover: tips
     }.as_json
   end
 
