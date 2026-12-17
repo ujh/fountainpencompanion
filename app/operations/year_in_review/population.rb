@@ -1,7 +1,7 @@
 class YearInReview::Population
-  SUGGESTER = "PenAndInkSuggester".freeze
+  SUGGESTER = PenAndInkSuggester.name
 
-  Event = Struct.new(:relation, :user_id, :date)
+  Event = Data.define(:relation, :user_id, :date)
 
   attr_accessor :window, :user_ids
 
