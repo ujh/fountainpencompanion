@@ -1,6 +1,5 @@
 class YearInReview::Cards
   AUDIENCES = %i[owner share].freeze
-  RANKED_METRICS = %i[fills distinct_inks_filled usage_days].freeze
   MILESTONES = [10, 25, 50, 100, 250, 500, 1000].freeze
   FAVOURITE_MIN_FILLS = 3
   FAVOURITE_MIN_COUNT = 2
@@ -417,11 +416,13 @@ class YearInReview::Cards
     owners = snapshot.pen_brand_owners(by_brand.keys)
     names = snapshot.pen_brand_names(by_brand.keys)
     brand_id, group = by_brand.min_by { |id, _| [-owners.fetch(id, 0), id] }
+    return unless owners.fetch(brand_id, 0).positive?
+
     card(
       :pens_in_community,
       most_shared: {
         name: names[brand_id],
-        owners: owners.fetch(brand_id, 0),
+        owners: owners.fetch(brand_id),
         kind: "brand",
         pens_brand_id: brand_id,
         collected_pen_id: group.min_by(&:id).id
@@ -510,13 +511,13 @@ class YearInReview::Cards
     return unless YearInReview::Community.contributor?(activity)
 
     members = cohort.community.dig("built_by_the_community", "contributors", "members")
-    card(:contributor, members:)
+    card(:contributor, members:) if members.to_i.positive?
   end
 
   # Rankings
 
   def rankings
-    RANKED_METRICS.filter_map do |metric|
+    YearInReview::BuildCohort::RANKED_METRICS.filter_map do |metric|
       bucket = cohort.ranking_bucket(metric, activity[metric])
       card(:ranking, metric: metric.to_s, bucket:) if bucket
     end
