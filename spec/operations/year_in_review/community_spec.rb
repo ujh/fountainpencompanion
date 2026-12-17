@@ -256,6 +256,19 @@ describe YearInReview::Community do
         [{ family: "blue", share: 0.8, fills: 4, members: 2 }]
       )
     end
+
+    it "leaves out fills of inks in an ignored micro cluster or in none" do
+      fillers = members(2)
+      fill_cluster(fillers, create(:macro_cluster), color: "#1b75d9")
+      fill_cluster(fillers, create(:macro_cluster), color: "#9a1c76", ignored: true)
+      fillers.each do |user|
+        fill(user, on: Date.new(2026, 6, 1), ink: old_ink(user, color: "#d91b1b"))
+      end
+
+      expect(community[:colours][:families]).to eq(
+        [{ family: "blue", share: 1.0, fills: 2, members: 2 }]
+      )
+    end
   end
 
   describe "brands" do
@@ -290,6 +303,14 @@ describe YearInReview::Community do
         ]
       )
       expect(brands[:long_tail]).to eq(share: 0.7143, brands_filled: 3)
+    end
+
+    it "leaves out the long tail when fewer members than the aggregate threshold filled public inks" do
+      brand_ink = create(:macro_cluster, brand_cluster: create(:brand_cluster))
+      fill_cluster(members(1), brand_ink)
+      fill_cluster(members(2), brand_ink, private: true)
+
+      expect(community[:brands]).not_to have_key(:long_tail)
     end
   end
 
@@ -334,6 +355,13 @@ describe YearInReview::Community do
         busiest: "Monday",
         shares: { "Monday" => 1.0 }.reverse_merge(Date::DAYNAMES.index_with(0.0))
       )
+    end
+
+    it "leaves out the weekdays of fills and usage with too few members behind them" do
+      use(fill(member, on: Date.new(2026, 6, 7)), on: Date.new(2026, 6, 8))
+      add_ink(member)
+
+      expect(community[:rhythm]).not_to include(:fills, :usage)
     end
 
     it "shares out the fills on the first of a month once enough members filled on one" do
