@@ -68,10 +68,7 @@ class YearInReview::Trends
       },
       colours:
         YearInReview::Community
-          .colour_families(
-            YearInReview::Community.public_clustered_fills(events[:fills].relation),
-            min_members: threshold
-          )
+          .colour_families(events[:fills].relation, min_members: threshold)
           .to_h { |family| [family[:family], family[:share]] }
     }
   end
