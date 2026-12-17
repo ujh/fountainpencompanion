@@ -23,7 +23,7 @@ class YearInReview::BuildCohort
       rules:,
       user_count: activity.size,
       distributions:,
-      community: YearInReview::Community.new(window:, activity:).perform.deep_stringify_keys
+      community:
     }
   end
 
@@ -35,6 +35,14 @@ class YearInReview::BuildCohort
 
   def activity
     @activity ||= YearInReview::Activity.new(window:).perform
+  end
+
+  def community
+    YearInReview::Community
+      .new(window:, activity:)
+      .perform
+      .merge(trends: YearInReview::Trends.new(window:).perform)
+      .deep_stringify_keys
   end
 
   def distributions
