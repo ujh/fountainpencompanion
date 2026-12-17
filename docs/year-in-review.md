@@ -260,7 +260,7 @@ All years together take about ten seconds on the production copy.
 | --------------- | -------------------------------------------------------------------------------------------------- |
 | `years`         | The years of the series, from the first one with a value                                           |
 | `series`        | `{name => [value per year]}`; the names are below                                                  |
-| `colour_shares` | `{family => [share per year]}`: `Community.colour_families` of each year (public fills), by the cohort year's share |
+| `colour_shares` | `[{family, shares: [share per year]}]`: `Community.colour_families` of each year (public fills in micro clusters that are not ignored), ordered by the cohort year's share |
 | `rising_colour` | The family whose share grew most from the year before to the cohort year: `family`, `share`, `previous_share`, `change`; absent when none grew |
 | `note`          | `"based on data still in FPC"`, for the page                                                       |
 

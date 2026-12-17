@@ -99,9 +99,37 @@ describe YearInReview::BuildCohort do
         "members_active" => [1, 1],
         "inks_added" => [1, 1]
       },
-      "colour_shares" => {
-      },
+      "colour_shares" => [],
       "note" => "based on data still in FPC"
+    )
+  end
+
+  it "keeps the colour shares in the order of the cohort year's share" do
+    stub_const(
+      "YearInReview::Community::THRESHOLDS",
+      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
+    )
+    user = member
+    pen = add_pen(user, at: Time.utc(2025, 1, 1))
+    { "#1b75d9" => [1, 1], "#9a1c76" => [1, 3] }.each do |color, counts|
+      ink =
+        add_ink(
+          user,
+          at: Time.utc(2025, 1, 1),
+          color:,
+          micro_cluster: create(:micro_cluster, macro_cluster: create(:macro_cluster))
+        )
+      [2025, 2026].zip(counts)
+        .each { |year, count| count.times { fill(user, on: Date.new(year, 6, 1), ink:, pen:) } }
+    end
+
+    trends = build_cohort.reload.community["trends"]
+
+    expect(trends["colour_shares"]).to eq(
+      [
+        { "family" => "purple", "shares" => [0.5, 0.75] },
+        { "family" => "blue", "shares" => [0.5, 0.25] }
+      ]
     )
   end
 

@@ -68,7 +68,10 @@ class YearInReview::Trends
       },
       colours:
         YearInReview::Community
-          .colour_families(events[:fills].relation, min_members: threshold)
+          .colour_families(
+            YearInReview::Community.public_clustered_fills(events[:fills].relation),
+            min_members: threshold
+          )
           .to_h { |family| [family[:family], family[:share]] }
     }
   end
@@ -113,16 +116,18 @@ class YearInReview::Trends
   end
 
   def lasting(series)
-    series.select { |_, values| values.count { |value| value&.positive? } > 1 }
+    series.select { |_, values| lasting?(values) }
   end
 
+  def lasting?(values) = values.count { |value| value&.positive? } > 1
+
   def colour_shares(rows)
-    families = rows.flat_map { |row| row[:colours].keys }.uniq
-    lasting(
-      families
-        .sort_by { |family| [-rows.last[:colours].fetch(family, 0), family] }
-        .to_h { |family| [family, rows.map { |row| row[:colours][family] }] }
-    )
+    rows
+      .flat_map { |row| row[:colours].keys }
+      .uniq
+      .sort_by { |family| [-rows.last[:colours].fetch(family, 0), family] }
+      .map { |family| { family:, shares: rows.map { |row| row[:colours][family] } } }
+      .select { |family| lasting?(family[:shares]) }
   end
 
   def rising_colour(rows)
