@@ -8,9 +8,11 @@ The data layer of a yearly recap for members. What exists so far:
 - the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
   over the years;
 - the recap of one member: the cards of the private page, the subset a share card may show, an activity
-  profile and the "Features to try" tips of the private page, with their check when the page is shown.
+  profile and the "Features to try" tips of the private page, with their check when the page is shown;
+- the generation run that builds the cohort and every member's recap, and the rake tasks that start it,
+  release a year and show its state.
 
-Nothing generates the recaps for every member or shows anything yet.
+Nothing shows the recaps yet.
 
 ## Tables
 
@@ -182,7 +184,7 @@ ink before the cutoff. `members_since` next to `inks` counts each of those membe
 
 `YearInReview::BuildCohort.new(year:, cutoff_on: Time.now.utc.to_date).perform` builds the window, runs
 `Activity` for every eligible member once, adds the trends of every year, and writes the year's cohort
-row. It returns the cohort.
+row. It returns the cohort; `user_ids` then returns the eligible members.
 `attributes` returns the same values without saving (for a dry run). A second run for the same year
 updates the same row (same id) and keeps `released_at`; other years are not touched.
 
@@ -289,9 +291,10 @@ family with a value in at most one year is dropped, as are the leading years wit
 ## Recap of a member
 
 `YearInReview::Build.new(user:, cohort:).perform` builds one member's recap for the cohort's year and
-saves it: it updates the member's row for that year if there is one (same id; `share_token`,
-`published_at` and `share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data`
-and `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
+saves it in one upsert on `(user_id, year)`, so two jobs for the same member cannot both insert a row: it
+updates the member's row for that year if there is one (same id; `share_token`, `published_at` and
+`share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data` and
+`generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
 eligible. `attributes` returns the same values without saving (for a dry run or a preview).
 
 The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
@@ -339,14 +342,14 @@ reference is `{name, collected_pen_id}` with the brand and model the member ente
 | `inks_in_community`   | collection    | a public clustered ink in the collection    | `most_shared` and `rarest` (only with two or more inks): ink references with `owners`, the non-spam members with a public ink of the macro cluster added before the cutoff |
 | `pens`                | collection    | a pen in the collection                     | `pens`, `brands`, `nib_mix`                                                                              |
 | `nib_mix`             | collection    | a pen with a known nib; members with pens but no inks | `nib_mix`, which then leaves the `pens` card                                                   |
-| `pens_in_community`   | collection    | a pen of a known model or brand             | `most_shared` and `rarest` pen model by `owners` (non-spam members with a pen of the model); without a model, the brand with most owners (`kind` `brand`): the pen's model's brand, or a `pens_models` row with the same brand text |
+| `pens_in_community`   | collection    | a pen of a known model or brand             | `most_shared` and `rarest` pen model by `owners` (non-spam members with a pen of the model); without a model, the brand with most owners (`kind` `brand`): the pen's model's brand, or a `pens_models` row with the same brand text; no card when nobody has a pen of that brand's models |
 | `still_with_you`      | collection    | existing members, an item added before the year | The oldest ink or pen in the collection: `item`, `since`, and its reference                          |
 | `milestone`           | collection    | existing members, a milestone crossed       | `count`: the highest of 10, 25, 50, 100, 250, 500 and 1000 inks (archived ones included) crossed in the year; `ink`: the ink that reached it |
 | `reviews`             | contributions | a review submitted or added                 | `Activity` `reviews`                                                                                     |
 | `catalogue`           | contributions | an edited item                              | `items` and the `HumanEdits` categories; `reach`: other non-spam members with a public ink of the edited macro clusters |
 | `first_on_fpc`        | contributions | a first ink                                 | `inks`, `members_since`, `examples`: up to three ink references with `members_since`, most followed first |
 | `loves_and_reports`   | contributions | a love given or a problem reported          | `loves_given`, `error_reports`                                                                           |
-| `contributor`         | contributions | `Community.contributor?`                    | `members`: the cohort's `contributors` count, when stored                                                |
+| `contributor`         | contributions | `Community.contributor?`                    | `members`: the cohort's `contributors` count; no card when the cohort has none stored                   |
 | `ranking`             | rankings      | a bucket from `ranking_bucket`              | `metric` (`fills`, `distinct_inks_filled`, `usage_days`), `bucket` (1, 5, 10, 25 or 50)                  |
 
 Nib groups (`nib_mix`) come from `NibProfile.parse`: a stub, italic or other broad character is
@@ -387,8 +390,9 @@ because a tip is about what the member can still try. `eligible` returns every t
 before the cap. On the production copy it takes about 50 ms for one member and about 2 s for all 2,712
 members of 2025.
 
-Each tip belongs to a lane. Within a lane the order below is the order of the funnel; a tip needs its
-prerequisite, so usage logging never goes to a member without a fill in the year and the suggester never
+Each tip belongs to a lane. Within a lane the order below is the order of the funnel (in `yours`: the
+public name, then the newer review loves and problem reports, then the dashboard and the columns, which
+most members would otherwise get first); a tip needs its prerequisite, so usage logging never goes to a member without a fill in the year and the suggester never
 to a member without both active inks and active pens.
 
 | Lane         | Tip                 | For members who                                                                 | Never used (the check)                              |
@@ -407,11 +411,11 @@ to a member without both active inks and active pens.
 |              | `submit_review`     | have an active ink in a macro cluster without a review that is not rejected     | a review submission by people (`reviews`)           |
 |              | `fix_ink_data`      | have an active clustered ink or filled one in the year                          | a name or colour fix (`ink_data`)                   |
 | `yours`      | `public_name`       | everyone                                                                        | a public name (`public_name`)                       |
+|              | `love_reviews`      | everyone                                                                        | a review love (`loves`)                             |
+|              | `report_problem`    | everyone                                                                        | an error report (`error_reports`)                   |
 |              | `dashboard`         | everyone                                                                        | saved dashboard widgets (`dashboard`)               |
 |              | `hidden_columns`    | have 20 active inks                                                             | a `*_hidden_fields` preference (`hidden_columns`)   |
 |              | `api`               | have 100 active inks                                                            | an API token (`api_tokens`)                         |
-|              | `love_reviews`      | everyone                                                                        | a review love (`loves`)                             |
-|              | `report_problem`    | everyone                                                                        | an error report (`error_reports`)                   |
 |              | `csv_export`        | have 50 active inks ("did you know"; cannot be measured)                        | none, it stays                                      |
 
 The community tips name one of the member's inks (`macro_cluster_id`, `brand_cluster_id`, `ink`: the
@@ -437,3 +441,53 @@ or no longer exists. It arranges the rest again and returns `tips`, `shown` (fir
 definitions the generation uses: the public name, dashboard and column checks read the user record, and
 the others are EXISTS subqueries in one query, so six stored tips cost one query. Tips with a key or check
 this code no longer knows are dropped.
+
+## Generation
+
+Two Sidekiq workers on the `low` queue build a year:
+
+- `GenerateYearInReviews.perform_async(year, cutoff_on = nil)` runs `BuildCohort` (`cutoff_on` is an
+  ISO date, by default today's UTC date, clamped to the year), deletes the year's recaps of members who
+  are not in the eligible set any more, and then pushes one `GenerateYearInReviewForUser` job per
+  eligible member with `Sidekiq::Client.push_bulk`, 1,000 per call. It has no retries: a failed run is
+  started again by hand. When `BuildCohort` fails, nothing is deleted or enqueued.
+- `GenerateYearInReviewForUser.perform_async(cohort_id, user_id)` runs `Build` for the member and the
+  cohort. It does nothing when either is gone, and deletes the member's recap of that year when `Build`
+  finds the member no longer eligible (for example marked as spam since the cohort was built). Because
+  `Build` saves with one upsert, a job that runs twice, or two jobs for the same member at once, leave
+  one row.
+
+Stale recaps are found by member, never by `generated_at`: a second run keeps the cohort's id and
+`released_at` and every eligible member's row with its `share_token`, `published_at` and
+`share_options`, and only replaces the built values. There is no schedule entry; the owner starts a run
+by hand.
+
+| Rake task                                    | What it does                                                               |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| `year_in_review:generate YEAR=2026`          | Enqueues `GenerateYearInReviews` for the year; `CUTOFF_ON=YYYY-MM-DD` sets the cutoff |
+| `year_in_review:release YEAR=2026`           | Sets the cohort's `released_at` to now; fails when the year has no cohort  |
+| `year_in_review:unrelease YEAR=2026`         | Clears `released_at` again; fails when the year has no cohort              |
+| `year_in_review:status YEAR=2026`            | Prints year, `generated_at`, `cutoff_on`, release, `user_count`, stored and shared recaps, recaps per profile |
+
+On the production copy (2025, one process, no Sidekiq) the cohort takes about 10 s and the 2,712 member
+builds about 4 minutes in total, about 80 ms each.
+
+### Runbook
+
+Production steps are owner actions. Run them in the first week of January, after the year has ended, so
+the cutoff is January 1 and the whole year counts.
+
+1. Check that the year has the activity the dev copy lacks: in `fly console -a fountainpencompanion`,
+   `InkReviewLove.where(created_at: Time.utc(2026)...Time.utc(2027)).count` and the same for
+   `ErrorReport`. Both features are newer than the dev copy, which has no loves and one report, so their
+   card (`loves_and_reports`) and tips (`love_reviews`, `report_problem`) were only seen in specs.
+2. Generate: `fly ssh console -a fountainpencompanion --select`, then
+   `cd /app && bin/rails year_in_review:generate YEAR=2026`.
+3. Wait until the `low` queue is drained (Sidekiq web UI), then `bin/rails year_in_review:status YEAR=2026`:
+   `Recaps` should equal `Eligible`. Missing recaps are failed jobs: check Honeybadger and the retry set.
+4. Spot-check a few recaps of each profile in the console, e.g.
+   `YearInReview.where(year: 2026, profile: "P1").limit(3).map(&:data)`.
+5. Release: `bin/rails year_in_review:release YEAR=2026`.
+
+Rollback: `bin/rails year_in_review:unrelease YEAR=2026` hides every page again; the tables can stay.
+Generating again after the release is safe (see above), but changes the members' numbers.

@@ -14,9 +14,11 @@ class YearInReview::Build
     values = attributes
     return unless values
 
-    recap = YearInReview.find_or_initialize_by(user:, year: cohort.year)
-    recap.update!(values)
-    recap
+    YearInReview.upsert(
+      values.except(:cohort).merge(user_id: user.id, year_in_review_cohort_id: cohort.id),
+      unique_by: %i[user_id year]
+    )
+    YearInReview.find_by!(user:, year: cohort.year)
   end
 
   def attributes
