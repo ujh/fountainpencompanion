@@ -163,6 +163,23 @@ describe YearInReview::Activity do
 
       expect(row_for(user)[:top_pairing]).to include(collected_ink_id: first.collected_ink_id)
     end
+
+    it "breaks ties between pairings of the same ink by the lowest pen id" do
+      ink = old_ink(user)
+      first_pen = old_pen(user)
+      second_pen = old_pen(user)
+      second = fill(user, ink:, pen: second_pen, on: Date.new(2026, 1, 1))
+      first = fill(user, ink:, pen: first_pen, on: Date.new(2026, 1, 1))
+      use(second, on: Date.new(2026, 1, 1))
+      use(first, on: Date.new(2026, 1, 1))
+
+      expect(row_for(user)[:top_pairing]).to eq(
+        collected_ink_id: ink.id,
+        collected_pen_id: first_pen.id,
+        ink_private: false,
+        days: 1
+      )
+    end
   end
 
   describe "collection changes" do
@@ -194,6 +211,19 @@ describe YearInReview::Activity do
         pens_archived: 1,
         pens_cleaned: 1
       )
+    end
+
+    it "does not count a pen as cleaned when the same ink went back into it that day" do
+      ink = old_ink(user)
+      pen = old_pen(user)
+      fill(user, ink:, pen:, on: Date.new(2026, 1, 1), archived_on: Date.new(2026, 2, 1))
+      fill(user, ink:, pen:, on: Date.new(2026, 2, 1), archived_on: Date.new(2026, 3, 1))
+      fill(user, ink:, pen:, on: Date.new(2026, 3, 2), archived_on: Date.new(2026, 4, 1))
+      fill(user, ink: old_ink(user), pen:, on: Date.new(2026, 4, 1))
+      fill(user, ink:, pen:, on: Date.new(2026, 5, 1), archived_on: Date.new(2026, 6, 1))
+      fill(user, ink:, pen: old_pen(user), on: Date.new(2026, 6, 1))
+
+      expect(row_for(user)).to include(fills: 6, pens_cleaned: 3)
     end
   end
 
