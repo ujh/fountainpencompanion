@@ -7,8 +7,8 @@ The data layer of a yearly recap for members. What exists so far:
 - the time window of a year, the population of members who get a recap, and their activity in the year;
 - the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
   over the years;
-- the recap of one member: the cards of the private page, the subset a share card may show, and an
-  activity profile.
+- the recap of one member: the cards of the private page, the subset a share card may show, an activity
+  profile and the "Features to try" tips of the private page, with their check when the page is shown.
 
 Nothing generates the recaps for every member or shows anything yet.
 
@@ -313,6 +313,7 @@ build never changes them.
 | `activity_profile` | `P1` to `P7`, see Profiles (`data` only)                                         |
 | `favourite_pen`    | `share_data` only: the pen of the share card, see Share data                     |
 | `sections`         | `your_year`, `collection`, `contributions` and `rankings`, each a list of cards  |
+| `discover`         | `data` only: up to six tips, see Features to try                                 |
 
 Each card is `{"type" => ..., "values" => {...}}`. A card is left out when its threshold is not met, and
 counts of zero are left out of its values, so a page never shows a zero. "In the collection" means added
@@ -376,3 +377,63 @@ value, or `welcome` when the member has fewer than four content cards (every car
   has no `pen`, the top pairing no `pen`, `still_with_you` only inks, and there is no
   `pens_in_community` card;
 - there are no comments, tips or other members' names.
+
+### Features to try
+
+`YearInReview::Tips.new(window:, user_ids:).perform` picks the tips of the private page's "Features to
+try" section: `{user_id => [tip]}`, up to six tips per member (`user_ids: nil` means every eligible
+member; `Build` passes the member alone). It reads the member's current data, not the data at the cutoff,
+because a tip is about what the member can still try. `eligible` returns every tip a member qualifies for,
+before the cap. On the production copy it takes about 50 ms for one member and about 2 s for all 2,712
+members of 2025.
+
+Each tip belongs to a lane. Within a lane the order below is the order of the funnel; a tip needs its
+prerequisite, so usage logging never goes to a member without a fill in the year and the suggester never
+to a member without both active inks and active pens.
+
+| Lane         | Tip                 | For members who                                                                 | Never used (the check)                              |
+| ------------ | ------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `collection` | `add_pens`          | have an ink                                                                     | a pen (`pens`)                                      |
+|              | `add_inks`          | have a pen                                                                      | an ink (`inks`)                                     |
+|              | `first_fill`        | have an active ink and an active pen                                            | a fill (`fills`)                                    |
+|              | `usage_logging`     | filled a pen in the year; values `pen` (the latest fill's pen) and `fills`      | a usage record (`usage`)                            |
+|              | `clean_pen`         | have a fill                                                                     | a cleaned fill (`cleans`)                           |
+|              | `refill`            | cleaned a fill                                                                  | a pen and ink filled twice (`refills`)              |
+|              | `suggester`         | have an active ink and an active pen                                            | a suggester run in any state (`suggester`)          |
+|              | `tags`              | have 20 active inks; value `inks`                                               | a tag on their inks (`tags`)                        |
+|              | `archive_inks`      | have 10 inks                                                                    | an archived ink (`archived_inks`)                   |
+|              | `archive_pens`      | have 5 pens                                                                     | an archived pen (`archived_pens`)                   |
+| `community`  | `write_description` | have an active ink in a macro cluster without a description                     | a description edit, ink or brand (`descriptions`)   |
+|              | `submit_review`     | have an active ink in a macro cluster without a review that is not rejected     | a review submission by people (`reviews`)           |
+|              | `fix_ink_data`      | have an active clustered ink or filled one in the year                          | a name or colour fix (`ink_data`)                   |
+| `yours`      | `public_name`       | everyone                                                                        | a public name (`public_name`)                       |
+|              | `dashboard`         | everyone                                                                        | saved dashboard widgets (`dashboard`)               |
+|              | `hidden_columns`    | have 20 active inks                                                             | a `*_hidden_fields` preference (`hidden_columns`)   |
+|              | `api`               | have 100 active inks                                                            | an API token (`api_tokens`)                         |
+|              | `love_reviews`      | everyone                                                                        | a review love (`loves`)                             |
+|              | `report_problem`    | everyone                                                                        | an error report (`error_reports`)                   |
+|              | `csv_export`        | have 50 active inks ("did you know"; cannot be measured)                        | none, it stays                                      |
+
+The community tips name one of the member's inks (`macro_cluster_id`, `brand_cluster_id`, `ink`: the
+macro cluster's name, `fills`: the member's fills of it in the year). Only clusters in a brand cluster
+(for the link) and outside ignored micro clusters count. The pick is the cluster the member filled most
+in the year, else the one with the newest active ink, else the lowest id; the description and review tips
+pick among the clusters that still lack a description or a review, the data tip among all of them,
+including clusters of inks archived since. Nothing links to an admin page or to the patron import, and
+admins and patrons get the same tips as everyone else.
+
+`arrange` orders the tips in turns, one per lane per turn (`collection`, `community`, `yours`), so the
+first three come from three lanes when the member has tips in each and the next three are the "more
+ideas". Each stored tip is `{"key", "lane", "values", "check"}`.
+
+`YearInReview::Tip` holds the copy and links of every tip (`DEFINITIONS`): `title`, `text` (the values
+filled in) and `links` (`label` and `path` from the route helpers). The values in `text` come from the
+member's data (pen and ink names), so templates must escape them.
+
+`YearInReview::Tips.still_relevant(user, data["discover"])` drops, when the page is shown, the tips
+whose feature the member used since, plus the community tips whose ink got a description or a review
+or no longer exists. It arranges the rest again and returns `tips`, `shown` (first three), `more` and
+`empty_state?` (no tips left, or none stored). The checks come from `YearInReview::FeatureUse`, the same
+definitions the generation uses: the public name, dashboard and column checks read the user record, and
+the others are EXISTS subqueries in one query, so six stored tips cost one query. Tips with a key or check
+this code no longer knows are dropped.
