@@ -21,6 +21,11 @@ class YearInReview::Build
     YearInReview.find_by!(user:, year: cohort.year)
   end
 
+  def preview
+    values = attributes
+    YearInReview.new(user:, **values) if values
+  end
+
   def attributes
     return unless activity
 

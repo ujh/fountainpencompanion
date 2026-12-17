@@ -1,0 +1,12 @@
+h3 class="fpc-yir-card__title" Favourites
+dl class="fpc-yir-card__pairs"
+  - if values["ink"]
+    dt Your most-filled ink
+    dd
+      = render "year_in_reviews/ink", ink: values["ink"]
+      span class="fpc-yir-card__aside"  filled #{year_in_review_count(values["ink"]["fills"], "time")}
+  - if values["pen"]
+    dt Your busiest pen
+    dd
+      span class="fpc-yir-pen"= values["pen"]["name"]
+      span class="fpc-yir-card__aside"  filled #{year_in_review_count(values["pen"]["fills"], "time")}

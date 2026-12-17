@@ -112,6 +112,13 @@ Rails.application.routes.draw do
 
   resources :users, only: %i[index show]
 
+  get "year_in_review/:year",
+      to: "year_in_reviews#show",
+      as: :year_in_review,
+      constraints: {
+        year: /\d{4}/
+      }
+
   resources :reviews, only: [] do
     collection do
       get "missing"
@@ -200,6 +207,13 @@ Rails.application.routes.draw do
       resources :brands, only: [:index]
       resources :inks, only: [:index]
     end
+    resources :year_in_reviews, only: [:index]
+    get "year_in_reviews/:year/users/:user_id",
+        to: "year_in_reviews#show",
+        as: :year_in_review_user,
+        constraints: {
+          year: /\d{4}/
+        }
   end
 
   authenticate :user, ->(user) { user.admin? } do

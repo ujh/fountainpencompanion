@@ -1,0 +1,4 @@
+- if count.to_i.positive?
+  div class="fpc-yir-stat"
+    span class="fpc-yir-stat__number"= number_with_delimiter(count)
+    span class="fpc-yir-stat__label"= count.to_i == 1 ? word : (local_assigns[:plural] || word.pluralize)

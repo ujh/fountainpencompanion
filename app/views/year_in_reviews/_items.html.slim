@@ -1,0 +1,6 @@
+div class="fpc-yir-card__stats"
+  = render "year_in_reviews/stat", count: values["inks"], word: "ink"
+  = render "year_in_reviews/stat", count: values["pens"], word: "pen"
+- kinds = year_in_review_ink_kinds(values["inks_by_kind"])
+- if kinds.any?
+  p class="fpc-yir-card__aside mb-0"= "Inks: #{year_in_review_sentence(kinds)}"

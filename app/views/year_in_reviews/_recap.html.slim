@@ -1,0 +1,19 @@
+div class="fpc-yir"
+  p class="fpc-yir__intro"
+    ' Only you can see this page. It counts everything from 1 January #{cohort.year} up to
+    = year_in_review_until(cohort)
+    | .
+  - year_in_review_sections(recap.data).each do |key, title, cards|
+    section class="fpc-yir__section" id="year-in-review-#{key.dasherize}" data-section=key
+      h2 class="fpc-yir__section-title"= title
+      - if key == "rankings"
+        p class="fpc-yir__section-note"
+          ' Each ranking compares you with the members who used that feature in #{cohort.year}.
+          | No names, no rank numbers.
+      div class="fpc-yir__cards"
+        - cards.each do |card|
+          article class="card fpc-yir-card" data-card=card["type"]
+            div class="card-body"
+              = render partial: year_in_review_card_partial(card), locals: { values: card["values"].to_h, cohort: }
+  - if tips
+    = render "year_in_reviews/tips", tips: tips

@@ -1,0 +1,20 @@
+- content_for :title, "Your #{@cohort.year} in ink"
+
+= render "year_in_reviews/unreleased_notice", cohort: @cohort
+div class="fpc-yir"
+  div class="card fpc-yir-card fpc-yir-empty"
+    div class="card-body"
+      h2 class="fpc-yir-card__title" Not enough ink this year
+      p
+        ' We looked everywhere, but there wasn't enough ink in your #{@cohort.year} to build a
+        ' Year in Review. No worries: fill a pen, add an ink or log a writing day, and next
+        | year's recap will have plenty to show.
+      p class="mb-0"= link_to "Go to your dashboard", dashboard_path, class: "btn btn-primary"
+  - hero = @cohort.community.to_h["hero"].to_h
+  - if hero["active_members"].to_i.positive? && hero["fills"].to_i.positive?
+    div class="card fpc-yir-card fpc-yir-teaser"
+      div class="card-body"
+        h2 class="fpc-yir-card__title" The community's #{@cohort.year}
+        - sentence = "In #{@cohort.year}, #{number_with_delimiter(hero["active_members"])} members were busy on FPC and logged #{year_in_review_count(hero["fills"], "fill")}"
+        - sentence += " with #{year_in_review_count(hero["distinct_inks_filled"], "different ink")}" if hero["distinct_inks_filled"].to_i.positive?
+        p class="mb-0"= "#{sentence}."

@@ -54,6 +54,23 @@ describe YearInReviewCohort do
     end
   end
 
+  describe "#visible_to?" do
+    it "shows an unreleased cohort to admins only" do
+      cohort = build(:year_in_review_cohort)
+
+      expect(cohort.visible_to?(build(:user, :admin))).to be(true)
+      expect(cohort.visible_to?(build(:user))).to be(false)
+      expect(cohort.visible_to?(nil)).to be(false)
+    end
+
+    it "shows a released cohort to everyone" do
+      cohort = build(:year_in_review_cohort, :released)
+
+      expect(cohort.visible_to?(build(:user))).to be(true)
+      expect(cohort.visible_to?(nil)).to be(true)
+    end
+  end
+
   describe "rankings" do
     let(:cohort) do
       create(
