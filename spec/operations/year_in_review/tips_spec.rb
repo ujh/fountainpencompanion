@@ -402,13 +402,13 @@ describe YearInReview::Tips do
       expect(tip("csv_export").check).to be_nil
     end
 
-    it "orders the lane profile first and the did-you-know last" do
+    it "orders the lane profile first, then the newer features, and the did-you-know last" do
       anonymous = member
       inks(anonymous, 100)
 
       yours = eligible_tips(anonymous).select { |entry| entry.lane == "yours" }.map(&:key)
       expect(yours).to eq(
-        %w[public_name dashboard hidden_columns api love_reviews report_problem csv_export]
+        %w[public_name love_reviews report_problem dashboard hidden_columns api csv_export]
       )
     end
   end
@@ -440,7 +440,7 @@ describe YearInReview::Tips do
       inks(anonymous, 25)
 
       expect(chosen(anonymous).map(&:key)).to eq(
-        %w[usage_logging write_description public_name clean_pen submit_review dashboard]
+        %w[usage_logging write_description public_name clean_pen submit_review love_reviews]
       )
     end
 
@@ -449,7 +449,7 @@ describe YearInReview::Tips do
       pens(user, 5)
 
       expect(chosen.map(&:key)).to eq(
-        %w[first_fill dashboard suggester love_reviews archive_pens report_problem]
+        %w[first_fill love_reviews suggester report_problem archive_pens dashboard]
       )
     end
 
@@ -490,7 +490,9 @@ describe YearInReview::Tips do
       anonymous.update!(name: "Moni")
 
       result = relevant(anonymous, tips)
-      expect(result.tips.map(&:key)).to eq(%w[clean_pen write_description dashboard submit_review])
+      expect(result.tips.map(&:key)).to eq(
+        %w[clean_pen write_description love_reviews submit_review]
+      )
       expect(result.shown.map(&:lane)).to eq(%w[collection community yours])
       expect(result.more.map(&:key)).to eq(%w[submit_review])
     end
