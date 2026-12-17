@@ -91,6 +91,7 @@ describe "Year in Review" do
 
       expect(response).to be_successful
       expect(page_text).not_to include("Not released yet")
+      expect(page_text).to include("Only you can see this page.")
     end
 
     it "sends logged out visitors of a released year to the sign in page" do
@@ -333,6 +334,18 @@ describe "Year in Review" do
       expect(card_text("still_with_you")).to include("Old Pen", "since January 2019")
       expect(card_text("reviews")).to include("You submitted 1 review to FPC. Thank you!")
       expect(card_text("first_on_fpc")).to include("You were the first to add 1 ink to FPC.")
+    end
+
+    it "words the catalogue card of edits outside the named kinds without an empty list" do
+      catalogue = recap_card("catalogue", "items" => 4)
+      recap_for(data: recap_data(sections: { "contributions" => [catalogue] }))
+
+      get "/year_in_review/2025"
+
+      expect(card_text("catalogue")).to eq(
+        "Ink & brand pages 4 pages improved You improved 4 ink or brand pages on FPC."
+      )
+      expect(cards("catalogue").css("ul")).to be_empty
     end
 
     it "shows the sections in a fixed order, whatever order the data has" do

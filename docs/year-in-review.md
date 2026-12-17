@@ -533,6 +533,7 @@ problem reports). The styles live in `app/javascript/stylesheets/year_in_review.
 `/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members, recaps
 per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
 first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which renders
-that member's stored recap with the same partials in the application layout, released or not. For a
-member without a stored recap it builds one with `YearInReview::Build#preview` (unsaved; the one
-per-member aggregate on a web request, admins only), or says that the member had no activity in the year.
+that member's stored recap with the same partials in the application layout, released or not, without
+the member page's "Only you can see this page". For a member without a stored recap it builds one with
+`YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
+says that the member is not eligible or had no activity in the year.

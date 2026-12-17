@@ -4,11 +4,11 @@ div class="alert alert-info fpc-yir-preview"
   p
     ' Admin preview of user #{@member.id}'s #{@cohort.year} recap.
     - if @recap.nil?
-      | They had no activity in the year, so they get no recap.
+      | They are not eligible or had no activity in the year, so they get no recap.
     - elsif @recap.persisted?
       | Stored recap, profile #{@recap.profile}, generated #{l(@recap.generated_at, format: :short)}.
     - else
       | Not stored: built just now and not saved, profile #{@recap.profile}.
   p class="mb-0"= link_to "Back to Year in Review", admins_year_in_reviews_path
 - if @recap
-  = render "year_in_reviews/recap", recap: @recap, cohort: @cohort, tips: @tips
+  = render "year_in_reviews/recap", recap: @recap, cohort: @cohort, tips: @tips, admin_preview: true

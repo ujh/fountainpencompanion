@@ -1,6 +1,8 @@
 div class="fpc-yir"
   p class="fpc-yir__intro"
-    ' Only you can see this page. It counts everything from 1 January #{cohort.year} up to
+    - unless local_assigns[:admin_preview]
+      ' Only you can see this page.
+    ' It counts everything from 1 January #{cohort.year} up to
     = year_in_review_until(cohort)
     | .
   - year_in_review_sections(recap.data).each do |key, title, cards|
