@@ -20,8 +20,8 @@ describe "Year in Review" do
   end
   let(:user) { create(:user) }
 
-  def recap_for(member = user, data: recap_data, cohort: self.cohort)
-    create(:year_in_review, user: member, cohort:, profile: "P1", data:)
+  def recap_for(member = user, data: recap_data, cohort: self.cohort, **attributes)
+    create(:year_in_review, user: member, cohort:, profile: "P1", data:, **attributes)
   end
 
   def text_of(node)
@@ -394,7 +394,7 @@ describe "Year in Review" do
 
       sections =
         Nokogiri.HTML(response.body).css("[data-section]").map { |section| section["data-section"] }
-      expect(sections).to eq(%w[your_year collection contributions rankings discover])
+      expect(sections).to eq(%w[your_year collection contributions rankings discover share])
     end
 
     it "leaves out unknown card types, unknown sections and empty sections" do
@@ -415,7 +415,7 @@ describe "Year in Review" do
       expect(cards("intro").size).to eq(1)
       sections =
         Nokogiri.HTML(response.body).css("[data-section]").map { |section| section["data-section"] }
-      expect(sections).to eq(%w[your_year discover])
+      expect(sections).to eq(%w[your_year discover share])
       expect(page_text).not_to include("Your collection", "Rankings")
     end
 
@@ -485,6 +485,9 @@ describe "Year in Review" do
           [ink.at_css(".fpc-yir-ink__name").text, ink.at_css(".fpc-yir-private").present?]
         end
       ).to eq([["Public Ink", false], ["Secret Ink", true]])
+      expect(inks.at_css(".fpc-yir-private")["title"]).to eq(
+        "Private ink: only its owner sees its name"
+      )
     end
 
     it "renders a recap built from a member's data" do
@@ -614,33 +617,52 @@ describe "Year in Review" do
   end
 
   describe "query budget" do
+    def document_text_of_preview
+      Nokogiri.HTML(response.body).at_css("[data-share='preview']").text
+    end
+
     it "reads the stored recap with a fixed number of queries, whatever it holds" do
       sign_in(user)
       tips =
         %w[add_pens tags clean_pen].map do |key|
           YearInReview::Tip.build(key, key == "tags" ? { inks: 25 } : {}).as_json
         end
+      intro_only = {
+        "your_year" => [recap_card("intro", "member_since" => 2017, "member_year" => 9)]
+      }
       small =
         recap_for(
-          data:
-            recap_data(
-              sections: {
-                "your_year" => [recap_card("intro", "member_since" => 2017, "member_year" => 9)]
-              },
-              discover: tips
-            )
+          data: recap_data(sections: intro_only, discover: tips),
+          share_data: {
+            "sections" => intro_only
+          }
         )
       get "/year_in_review/2025"
       small_queries = sql_queries { get "/year_in_review/2025" }
 
-      small.update!(data: recap_data(discover: tips))
+      inks = create_list(:collected_ink, 3, user:)
+      share_sections = every_card_sections.deep_dup
+      cards = share_sections.values.flatten.index_by { |card| card["type"] }
+      cards["favourites"]["values"]["ink"]["collected_ink_id"] = inks[0].id
+      cards["inks_in_community"]["values"]["most_shared"]["collected_ink_id"] = inks[1].id
+      cards["inks_in_community"]["values"]["rarest"]["collected_ink_id"] = inks[2].id
+      small.update!(
+        data: recap_data(discover: tips),
+        share_data: {
+          "sections" => share_sections,
+          "favourite_pen" => recap_pen("Lamy Safari")
+        }
+      )
       full_queries = sql_queries { get "/year_in_review/2025" }
 
-      expect(full_queries.size).to eq(small_queries.size)
-      expect(full_queries.size).to be <= 6
+      expect(full_queries.size).to eq(small_queries.size + 1)
+      expect(full_queries.size).to be <= 7
       tip_checks, others = full_queries.partition { |sql| sql.start_with?("SELECT EXISTS") }
       expect(tip_checks.size).to eq(1)
-      expect(others.grep(/currently_inked|usage_records|collected_inks|collected_pens/)).to be_empty
+      share_check, others = others.partition { |sql| sql.include?("collected_inks") }
+      expect(share_check.size).to eq(1)
+      expect(others.grep(/currently_inked|usage_records|collected_pens/)).to be_empty
+      expect(document_text_of_preview).to include("Shared Ink", "Rare Ink", "Favourite Ink")
     end
   end
 end
