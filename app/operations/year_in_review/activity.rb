@@ -3,6 +3,15 @@ class YearInReview::Activity
 
   attr_accessor :window, :user_ids
 
+  def self.clustered_inks
+    micro_clusters = MicroCluster.arel_table
+    CollectedInk
+      .joins(:micro_cluster, :user)
+      .where.not(micro_clusters: { macro_cluster_id: nil })
+      .where(micro_clusters[:ignored].is_distinct_from(true))
+      .where(User.arel_table[:spam].is_distinct_from(true))
+  end
+
   def initialize(window:, user_ids: nil)
     self.window = window
     self.user_ids = user_ids
@@ -340,14 +349,7 @@ class YearInReview::Activity
       end
   end
 
-  def clustered_inks
-    micro_clusters = MicroCluster.arel_table
-    CollectedInk
-      .joins(:micro_cluster, :user)
-      .where.not(micro_clusters: { macro_cluster_id: nil })
-      .where(micro_clusters[:ignored].is_distinct_from(true))
-      .where(User.arel_table[:spam].is_distinct_from(true))
-  end
+  def clustered_inks = self.class.clustered_inks
 
   def earlier_clustered_ink
     inks = CollectedInk.arel_table
