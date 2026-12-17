@@ -83,6 +83,41 @@ describe "Year in Review community page" do
       expect(document.at_css("a[href='#{new_user_registration_path}']")).to be_present
     end
 
+    it "offers logged out visitors to log in and see their own recap" do
+      cohort.update!(released_at: Time.current)
+
+      get "/year_in_review/2025/community"
+
+      expect(text_of(document.at_css(".fpc-yir__intro"))).to end_with(
+        "Log in to see your own 2025, or sign up to get your own Year in Review next time."
+      )
+      expect(document.css(".fpc-yir__intro a").map { |link| [link.text, link["href"]] }).to eq(
+        [["Log in", new_user_session_path], ["sign up", new_user_registration_path]]
+      )
+    end
+
+    it "brings a member who logs in from the page to their own recap" do
+      cohort.update!(released_at: Time.current)
+      member = create(:user, password: "a-long-password")
+
+      get "/year_in_review/2025/community"
+      post "/users/sign_in", params: { user: { email: member.email, password: "a-long-password" } }
+
+      expect(response).to redirect_to("/year_in_review/2025")
+    end
+
+    it "keeps the dashboard as the place a member lands after logging in elsewhere" do
+      cohort.update!(released_at: Time.current)
+      member = create(:user, password: "a-long-password")
+      sign_in(member)
+
+      get "/year_in_review/2025/community"
+      sign_out(member)
+      post "/users/sign_in", params: { user: { email: member.email, password: "a-long-password" } }
+
+      expect(response).not_to redirect_to("/year_in_review/2025")
+    end
+
     it "shows a released year to members, with a link to their own recap" do
       cohort.update!(released_at: Time.current)
       sign_in(create(:user))
@@ -237,8 +272,8 @@ describe "Year in Review community page" do
       expect(sections).to be_empty
       expect(text_of(document.at_css(".fpc-yir__intro"))).to eq(
         "The year of the whole community on Fountain Pen Companion, from 1 January 2025 up to the " \
-          "end of 2025. Counts only: no member is named here. Sign up to get your own Year in " \
-          "Review next time."
+          "end of 2025. Counts only: no member is named here. Log in to see your own 2025, or sign " \
+          "up to get your own Year in Review next time."
       )
     end
 

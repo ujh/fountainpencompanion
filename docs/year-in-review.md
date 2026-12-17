@@ -547,7 +547,9 @@ says that the member is not eligible or had no activity in the year.
 community's year. It has the private page's release gate: before the release it is a 404 for everyone
 but admins (who see the "Not released yet" notice); after it anyone can see it, logged in or not.
 Logged-out visitors of `/year_in_review/:year` are redirected here after the release. Members get a
-link to their own recap, visitors a sign-up link.
+link to their own recap, visitors a log-in and a sign-up link. For logged-out visitors the page stores
+`/year_in_review/:year` as Devise's return location, so logging in (from the page, the header or a
+magic link opened in the same browser) brings a member to their own recap.
 
 The page renders `cohort.community` only (string keys), in this order; a section, or a part of one,
 that is not stored is left out, so a section below its privacy threshold simply does not show and the

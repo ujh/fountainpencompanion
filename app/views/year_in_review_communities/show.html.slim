@@ -14,7 +14,9 @@ div class="fpc-yir fpc-yir-community"
     - if user_signed_in?
       = link_to "See your own #{@cohort.year}", year_in_review_path(@cohort.year)
     - else
-      = link_to "Sign up", new_user_registration_path
+      = link_to "Log in", new_user_session_path
+      '  to see your own #{@cohort.year}, or
+      = link_to "sign up", new_user_registration_path
       |  to get your own Year in Review next time.
   = render "year_in_review_communities/hero", hero: @community["hero"].to_h, numbers: @community["numbers"].to_h
   = render "year_in_review_communities/inks", top_inks: Array(@community["top_inks"]), breakout_inks: Array(@community["breakout_inks"]), link_ids: @link_ids

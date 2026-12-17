@@ -102,6 +102,21 @@ describe "Year in Review" do
       expect(response).to redirect_to("/year_in_review/2025/community")
     end
 
+    it "brings a member back to their recap when they log in after the redirect" do
+      cohort.update!(released_at: Time.current)
+      member = create(:user, password: "a-long-password")
+      recap_for(member)
+
+      get "/year_in_review/2025"
+      follow_redirect!
+      post "/users/sign_in", params: { user: { email: member.email, password: "a-long-password" } }
+      follow_redirect!
+
+      expect(response).to be_successful
+      expect(request.path).to eq("/year_in_review/2025")
+      expect(page_text).to include("Only you can see this page.")
+    end
+
     it "returns not found for a year without a cohort, also for admins" do
       cohort
       sign_in(create(:user, :admin))
