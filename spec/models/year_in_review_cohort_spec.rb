@@ -96,6 +96,33 @@ describe YearInReviewCohort do
     end
   end
 
+  describe "#announced?" do
+    it "is true once the released cohort's blog post is published" do
+      cohort = create(:year_in_review_cohort, :released)
+      expect(cohort).not_to be_announced
+
+      cohort.update!(blog_post: create(:blog_post))
+      expect(cohort).not_to be_announced
+
+      cohort.blog_post.update!(published_at: Time.current)
+      expect(cohort).to be_announced
+    end
+
+    it "is false before the release, whatever the blog post" do
+      cohort =
+        create(:year_in_review_cohort, blog_post: create(:blog_post, published_at: Time.current))
+
+      expect(cohort).not_to be_announced
+    end
+
+    it "keeps its blog post: the post cannot be deleted while the cohort points to it" do
+      cohort = create(:year_in_review_cohort, :released, blog_post: create(:blog_post))
+
+      expect { cohort.blog_post.destroy! }.to raise_error(ActiveRecord::InvalidForeignKey)
+      expect(cohort.reload.blog_post).to be_present
+    end
+  end
+
   describe "#whole_year?" do
     it "is true once the cutoff is the end of the year" do
       expect(build(:year_in_review_cohort, year: 2026, cutoff_on: Date.new(2027))).to be_whole_year

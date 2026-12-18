@@ -1443,7 +1443,9 @@ CREATE TABLE public.year_in_review_cohorts (
     user_count integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    pending_user_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL
+    pending_user_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL,
+    community_image_url text,
+    blog_post_id bigint
 );
 
 
@@ -2721,6 +2723,13 @@ CREATE INDEX index_web_page_for_reviews_on_url ON public.web_page_for_reviews US
 
 
 --
+-- Name: index_year_in_review_cohorts_on_blog_post_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_year_in_review_cohorts_on_blog_post_id ON public.year_in_review_cohorts USING btree (blog_post_id);
+
+
+--
 -- Name: index_year_in_review_cohorts_on_year; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -2774,6 +2783,14 @@ CREATE UNIQUE INDEX unique_taggings ON public.gutentag_taggings USING btree (tag
 --
 
 CREATE TRIGGER tsvectorupdate_ci BEFORE INSERT OR UPDATE ON public.collected_inks FOR EACH ROW EXECUTE FUNCTION tsvector_update_trigger('tsv', 'pg_catalog.english', 'brand_name', 'line_name', 'ink_name');
+
+
+--
+-- Name: year_in_review_cohorts fk_rails_05a06a2f4d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.year_in_review_cohorts
+    ADD CONSTRAINT fk_rails_05a06a2f4d FOREIGN KEY (blog_post_id) REFERENCES public.blog_posts(id);
 
 
 --
@@ -3055,6 +3072,7 @@ ALTER TABLE ONLY public.collected_inks
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261218130000'),
 ('20261218120000'),
 ('20261217120000'),
 ('20261204120000'),

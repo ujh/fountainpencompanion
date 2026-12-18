@@ -26,6 +26,24 @@
         tr
           th Recaps
           td= number_with_delimiter(counts.values.sum)
+    div class="mb-3" data-announcement=cohort.year
+      - if cohort.community_image_url.present?
+        = image_tag cohort.community_image_url, alt: "FPC #{cohort.year} in ink: the community's Year in Review", width: 600, height: 315, class: "img-fluid border"
+      - else
+        p
+          ' No community image stored yet:
+          = link_to "preview the community card (SVG)", year_in_review_community_path(cohort.year, format: :svg)
+      - if cohort.blog_post
+        p
+          ' Blog post:
+          - if cohort.blog_post.published?
+            = link_to cohort.blog_post.title, blog_path(cohort.blog_post)
+            |  (published #{l(cohort.blog_post.published_at, format: :short)})
+          - else
+            = link_to cohort.blog_post.title, edit_admins_blog_post_path(cohort.blog_post)
+            |  (not published yet)
+      - else
+        p No blog post yet: the rollout publishes it after the release.
     - if counts.any?
       table class="table table-striped w-auto"
         thead
