@@ -83,11 +83,24 @@ describe YearInReview do
       expect(recap.shared_with?(nil)).to be(false)
     end
 
-    it "is not shared when the owner is marked as spam" do
-      recap.update!(share_token: "abc")
-      recap.user.update!(spam: true)
+    {
+      "marked as spam" => {
+        spam: true
+      },
+      "marked as a bot" => {
+        bot: true
+      },
+      "waiting for their account to be deleted" => {
+        deletion_requested_at: Time.current
+      }
+    }.each do |what, attributes|
+      it "is not shared when the owner is #{what}" do
+        recap.update!(share_token: "abc")
+        recap.user.update_columns(attributes)
 
-      expect(recap.shared_with?(nil)).to be(false)
+        expect(recap.shared_with?(nil)).to be(false)
+        expect(recap.shared_with?(create(:user, :admin))).to be(false)
+      end
     end
 
     it "is shared only with admins before the release" do

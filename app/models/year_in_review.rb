@@ -34,10 +34,14 @@ class YearInReview < ApplicationRecord
   end
 
   def shared_with?(viewer)
-    share_token.present? && !user.spam? && cohort.visible_to?(viewer)
+    share_token.present? && owner_listed? && cohort.visible_to?(viewer)
   end
 
   private
+
+  def owner_listed?
+    !user.spam? && !user.bot? && user.deletion_requested_at.nil?
+  end
 
   def year_matches_cohort
     return if cohort.nil? || cohort.year == year

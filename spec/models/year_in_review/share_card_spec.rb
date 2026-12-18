@@ -8,9 +8,19 @@ describe YearInReview::ShareCard do
 
   let(:user) { create(:user, name: "Ink Fan") }
   let(:inks) do
-    %w[favourite pairing swatch brand shared rare oldest milestone first].index_with do |name|
-      create(:collected_ink, user:, ink_name: name.capitalize)
-    end
+    %w[
+      favourite
+      pairing
+      swatch
+      brand
+      other_brand
+      last_brand
+      shared
+      rare
+      oldest
+      milestone
+      first
+    ].index_with { |name| create(:collected_ink, user:, ink_name: name.capitalize) }
   end
 
   def ref(name, **attributes)
@@ -46,7 +56,8 @@ describe YearInReview::ShareCard do
           "brand" => "Brand Co",
           "inks" => 3,
           "total_inks" => 9,
-          "collected_ink_id" => inks["brand"].id
+          "collected_ink_id" => inks["brand"].id,
+          "collected_ink_ids" => inks.values_at("brand", "other_brand", "last_brand").map(&:id)
         ),
         recap_card(
           "inks_in_community",
@@ -151,6 +162,73 @@ describe YearInReview::ShareCard do
       expect(card(share, "palette")["swatches"]).to eq(
         [{ "hex" => "#2b672c", "collected_ink_id" => inks["favourite"].id }]
       )
+    end
+
+    describe "top brand" do
+      it "keeps the card while every ink of the brand is public" do
+        share = redacted(->(all) { all["favourite"].update!(private: true) })
+
+        expect(card(share, "top_brand")).to include("brand" => "Brand Co", "inks" => 3)
+      end
+
+      {
+        "made private" => ->(ink) { ink.update!(private: true) },
+        "deleted" => ->(ink) { ink.destroy! },
+        "moved to another member" => ->(ink) do
+          ink.update_columns(user_id: FactoryBot.create(:user).id)
+        end
+      }.each do |what, change|
+        it "drops the card when one ink of the brand was #{what}" do
+          share = redacted(->(all) { change.call(all["last_brand"]) })
+
+          expect(types(share)).not_to include("top_brand")
+          expect(share.data.to_json).not_to include("Brand Co")
+        end
+      end
+
+      it "drops the card when the brand's ink ids are not a list" do
+        sections = {
+          "collection" => [
+            recap_card(
+              "top_brand",
+              "brand" => "Brand Co",
+              "collected_ink_id" => inks["brand"].id,
+              "collected_ink_ids" => "everything"
+            )
+          ]
+        }
+
+        expect(types(described_class.new(recap_with(sections:)))).to be_empty
+      end
+
+      describe "in a recap generated before the brand's ink ids were stored" do
+        let(:sections) do
+          {
+            "collection" => [
+              recap_card(
+                "top_brand",
+                "brand" => "Brand Co",
+                "inks" => 3,
+                "collected_ink_id" => inks["brand"].id
+              )
+            ]
+          }
+        end
+
+        it "keeps the card while the representative ink is public" do
+          recap = recap_with(sections:)
+          inks["last_brand"].update!(private: true)
+
+          expect(card(described_class.new(recap), "top_brand")).to include("brand" => "Brand Co")
+        end
+
+        it "drops the card once the representative ink is private" do
+          recap = recap_with(sections:)
+          inks["brand"].update!(private: true)
+
+          expect(types(described_class.new(recap))).to be_empty
+        end
+      end
     end
 
     it "drops inks of other members" do
