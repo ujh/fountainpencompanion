@@ -372,6 +372,26 @@ describe AccountsController do
           expect(response).to have_http_status(:bad_request)
           expect(preference).to eq(:unset)
         end
+
+        %w[nope off].each do |value|
+          it "rejects #{value.inspect} from the account form and stores nothing" do
+            user.update!(preferences: { "year_in_review_rankings" => true })
+
+            submit(value)
+
+            expect(response).to have_http_status(:bad_request)
+            expect(preference).to be(true)
+          end
+
+          it "rejects #{value.inspect} from the JSON API and stores nothing" do
+            put "/account",
+                params: { user: { preferences: { year_in_review_rankings: value } } }.to_json,
+                headers: jsonapi_headers
+
+            expect(response).to have_http_status(:bad_request)
+            expect(preference).to eq(:unset)
+          end
+        end
       end
 
       describe "malformed bodies" do

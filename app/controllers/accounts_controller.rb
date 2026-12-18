@@ -67,6 +67,15 @@ class AccountsController < ApplicationController
 
   BOOLEAN_PREFERENCE_KEYS = %w[year_in_review_rankings].freeze
 
+  BOOLEAN_PREFERENCE_VALUES = {
+    true => true,
+    false => false,
+    "1" => true,
+    "0" => false,
+    "true" => true,
+    "false" => false
+  }.freeze
+
   def accounts_params
     source = params[:_jsonapi].is_a?(ActionController::Parameters) ? params[:_jsonapi] : params
     raw = source.require(:user)
@@ -95,9 +104,8 @@ class AccountsController < ApplicationController
   end
 
   def boolean_preference(value)
-    return if value.nil?
-    raise ActionController::BadRequest unless value.in?([true, false]) || value.is_a?(String)
+    return if value.nil? || value == ""
 
-    ActiveModel::Type::Boolean.new.cast(value)
+    BOOLEAN_PREFERENCE_VALUES.fetch(value) { raise ActionController::BadRequest }
   end
 end
