@@ -3,8 +3,8 @@ require "rails_helper"
 describe GenerateYearInReviews do
   include YearInReviewHelpers
 
-  def generate(year = 2026, cutoff_on = "2026-11-13")
-    described_class.new.perform(year, cutoff_on)
+  def generate(year = 2026, at: Time.utc(2026, 11, 13, 12))
+    travel_to(at) { described_class.new.perform(year) }
   end
 
   def enqueued_args
@@ -26,7 +26,11 @@ describe GenerateYearInReviews do
     generate
 
     cohort = YearInReviewCohort.find_by!(year: 2026)
-    expect(cohort).to have_attributes(user_count: 2, cutoff_on: Date.new(2026, 11, 13))
+    expect(cohort).to have_attributes(
+      user_count: 2,
+      cutoff_on: Date.new(2026, 11, 13),
+      pending_user_ids: contain_exactly(first.id, second.id)
+    )
     expect(enqueued_args).to contain_exactly([cohort.id, first.id], [cohort.id, second.id])
     expect(GenerateYearInReviewForUser.jobs.map { |job| job["queue"] }).to all(eq("low"))
   end
@@ -51,27 +55,27 @@ describe GenerateYearInReviews do
     expect(GenerateYearInReviewForUser.jobs).to be_empty
   end
 
-  it "counts up to the generation date without a cutoff" do
+  it "counts up to the generation date during the year" do
     early = member
     late = member
     add_ink(early, at: Time.utc(2026, 11, 12))
     add_ink(late, at: Time.utc(2026, 11, 13))
 
-    travel_to(Time.utc(2026, 11, 13, 23)) { described_class.new.perform(2026) }
+    generate(at: Time.utc(2026, 11, 13, 23))
 
     expect(YearInReviewCohort.find_by!(year: 2026).cutoff_on).to eq(Date.new(2026, 11, 13))
     expect(enqueued_args.map(&:last)).to eq([early.id])
   end
 
-  it "counts up to the given cutoff" do
-    early = member
-    add_ink(early, at: Time.utc(2026, 5, 31))
-    add_ink(member, at: Time.utc(2026, 6, 1))
+  it "counts the whole year, and nothing after it, once the year is over" do
+    last_day = member
+    add_ink(last_day, at: Time.utc(2026, 12, 31, 23))
+    add_ink(member, at: Time.utc(2027, 1, 1))
 
-    generate(2026, "2026-06-01")
+    generate(at: Time.utc(2027, 1, 2, 5))
 
-    expect(YearInReviewCohort.find_by!(year: 2026).cutoff_on).to eq(Date.new(2026, 6, 1))
-    expect(enqueued_args.map(&:last)).to eq([early.id])
+    expect(YearInReviewCohort.find_by!(year: 2026).cutoff_on).to eq(Date.new(2027))
+    expect(enqueued_args.map(&:last)).to eq([last_day.id])
   end
 
   describe "recaps of a previous run" do
@@ -107,6 +111,24 @@ describe GenerateYearInReviews do
   end
 
   describe "re-running the whole generation" do
+    it "tracks the members of the new run only, from the new generation time" do
+      kept = member
+      gone = member
+      add_ink(kept)
+      add_ink(gone)
+      Sidekiq::Testing.inline! { generate(at: Time.utc(2027, 1, 2, 5)) }
+      expect(YearInReviewCohort.find_by!(year: 2026)).to be_generation_finished
+      gone.update!(spam: true)
+      add_ink(joined = member)
+
+      generate(at: Time.utc(2027, 1, 4, 9))
+
+      expect(YearInReviewCohort.find_by!(year: 2026)).to have_attributes(
+        generated_at: Time.utc(2027, 1, 4, 9),
+        pending_user_ids: contain_exactly(kept.id, joined.id)
+      )
+    end
+
     it "keeps the cohort, its release and the members' share settings" do
       user = member
       add_ink(user)
@@ -124,7 +146,7 @@ describe GenerateYearInReviews do
       )
       add_pen(user, at: Time.utc(2026, 11, 20))
 
-      Sidekiq::Testing.inline! { generate(2026, "2026-12-01") }
+      Sidekiq::Testing.inline! { generate(at: Time.utc(2026, 12, 1, 12)) }
 
       expect(cohort.reload).to have_attributes(
         released_at: Time.utc(2026, 11, 14),

@@ -76,6 +76,46 @@ describe Admins::YearInReviewsController do
       expect(released_row.at_css("td").text).not_to eq("no")
     end
 
+    it "shows when each cohort was generated and released and how many members are pending" do
+      cohort.update!(pending_user_ids: Array.new(1203) { |index| index + 1 })
+      create(
+        :year_in_review_cohort,
+        year: 2025,
+        generated_at: Time.utc(2026, 1, 2, 5),
+        released_at: Time.utc(2026, 1, 3, 5, 15),
+        pending_user_ids: []
+      )
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      state =
+        %w[2026 2025].to_h do |year|
+          rows = document.css("section[data-year='#{year}'] table").first.css("tr")
+          [year, rows.to_h { |row| [row.at_css("th").text, row.at_css("td").text] }]
+        end
+      expect(state["2026"]).to include(
+        "Generated" => "05 Jan 10:00",
+        "Released" => "no",
+        "Pending members" => "1,203"
+      )
+      expect(state["2025"]).to include(
+        "Generated" => "02 Jan 05:00",
+        "Released" => "03 Jan 05:15",
+        "Pending members" => "0"
+      )
+    end
+
+    it "says that the rollout generates the first year" do
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      expect(document.at_css("p.text-muted").text).to eq(
+        "No year has been generated yet. YearInReviewRollout generates the previous year from January 2."
+      )
+    end
+
     it "links up to three sample members per profile by id only" do
       recaps = Array.new(4) { create(:year_in_review, cohort:, profile: "P3") }
       recaps.each { |recap| recap.user.update!(name: "Named #{recap.user_id}") }

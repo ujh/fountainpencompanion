@@ -27,6 +27,7 @@ describe YearInReview::BuildCohort do
       cutoff_on: Date.new(2026, 11, 13),
       generated_at: Time.utc(2026, 11, 13, 9),
       user_count: 2,
+      pending_user_ids: match_array(eligible.map(&:id)),
       released_at: nil
     )
   end
