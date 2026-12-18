@@ -35,8 +35,7 @@ class YearInReviewRollout
     if cohort.generation_finished?
       release(cohort)
     elsif cohort.generated_at <= GRACE_PERIOD.ago
-      release(cohort)
-      notify_unfinished(cohort)
+      notify_unfinished(cohort) if release(cohort)
     end
   end
 

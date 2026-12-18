@@ -164,6 +164,23 @@ describe YearInReviewRollout do
       )
     end
 
+    it "neither releases nor reports a cohort that another run released after this run read it" do
+      cohort = cohort_2026(pending_user_ids: [1, 2, 3])
+      allow(YearInReviewCohort).to receive(:find_by).and_wrap_original do |find_by, **conditions|
+        find_by
+          .call(**conditions)
+          .tap do |found|
+            found.class.where(id: found.id).update_all(released_at: Time.utc(2027, 1, 5, 4))
+          end
+      end
+
+      roll_out(Time.utc(2027, 1, 5, 5))
+
+      expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 5, 4))
+      expect(Honeybadger).not_to have_received(:notify)
+      expect(follow_ups).to be_empty
+    end
+
     it "leaves a released cohort alone" do
       cohort = cohort_2026(released_at: Time.utc(2027, 1, 3, 5), pending_user_ids: [1])
 

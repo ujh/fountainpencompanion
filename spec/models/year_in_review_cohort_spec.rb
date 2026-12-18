@@ -76,8 +76,22 @@ describe YearInReviewCohort do
     it "releases the cohort now" do
       cohort = create(:year_in_review_cohort)
 
-      travel_to(Time.utc(2027, 1, 3, 5)) { cohort.release! }
+      released = travel_to(Time.utc(2027, 1, 3, 5)) { cohort.release! }
 
+      expect(released).to be(true)
+      expect(cohort.released_at).to eq(Time.utc(2027, 1, 3, 5))
+      expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 3, 5))
+    end
+
+    it "releases the cohort once when two copies of it release" do
+      cohort = create(:year_in_review_cohort)
+      other = YearInReviewCohort.find(cohort.id)
+
+      first = travel_to(Time.utc(2027, 1, 3, 5)) { other.release! }
+      second = travel_to(Time.utc(2027, 1, 3, 6)) { cohort.release! }
+
+      expect([first, second]).to eq([true, false])
+      expect(cohort.released_at).to eq(Time.utc(2027, 1, 3, 5))
       expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 3, 5))
     end
   end
