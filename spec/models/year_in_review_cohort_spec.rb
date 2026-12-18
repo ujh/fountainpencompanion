@@ -118,7 +118,13 @@ describe YearInReviewCohort do
     it "keeps its blog post: the post cannot be deleted while the cohort points to it" do
       cohort = create(:year_in_review_cohort, :released, blog_post: create(:blog_post))
 
-      expect { cohort.blog_post.destroy! }.to raise_error(ActiveRecord::InvalidForeignKey)
+      expect(cohort.blog_post.destroy).to be(false)
+      expect(cohort.blog_post.errors.full_messages).to eq(
+        ["Cannot delete record because a dependent year in review cohort exists"]
+      )
+      expect {
+        BlogPost.transaction(requires_new: true) { cohort.blog_post.delete }
+      }.to raise_error(ActiveRecord::InvalidForeignKey)
       expect(cohort.reload.blog_post).to be_present
     end
   end

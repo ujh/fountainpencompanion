@@ -124,6 +124,27 @@ describe Admins::BlogPostsController do
           delete "/admins/blog_posts/#{blog_post.id}"
           expect(response).to redirect_to(admins_blog_posts_path)
         end.to change { BlogPost.count }.by(-1)
+        expect(flash[:notice]).to eq("blog post successfully deleted")
+      end
+
+      it "keeps the post that announces a Year in Review and says why" do
+        create(:year_in_review_cohort, blog_post:)
+
+        expect do
+          delete "/admins/blog_posts/#{blog_post.id}"
+          expect(response).to redirect_to(admins_blog_posts_path)
+        end.not_to change { BlogPost.count }
+        expect(flash[:alert]).to eq(
+          "Blog post was not deleted: Cannot delete record because a dependent year in review " \
+            "cohort exists"
+        )
+      end
+
+      it "keeps the members' reading statuses of the post it keeps" do
+        create(:year_in_review_cohort, blog_post:)
+        create(:reading_status, blog_post:, user: create(:user))
+
+        expect { delete "/admins/blog_posts/#{blog_post.id}" }.not_to change { ReadingStatus.count }
       end
     end
   end

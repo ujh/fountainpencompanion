@@ -104,7 +104,7 @@ class User < ApplicationRecord
   end
 
   def unread
-    reading_statuses.unread.includes(:blog_post)
+    reading_statuses.unread.joins(:blog_post).merge(BlogPost.published).includes(:blog_post)
   end
 
   def public_inks

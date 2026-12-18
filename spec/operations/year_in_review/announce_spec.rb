@@ -84,6 +84,21 @@ describe YearInReview::Announce do
     expect(uploads.size).to eq(1)
   end
 
+  it "is not announced while members cannot be told, and tells them on the next run" do
+    allow(AfterBlogPostPublished).to receive(:perform_async).and_raise(
+      RedisClient::CannotConnectError
+    )
+
+    expect { described_class.new(cohort).perform }.to raise_error(RedisClient::CannotConnectError)
+    expect(cohort.reload).not_to be_announced
+
+    allow(AfterBlogPostPublished).to receive(:perform_async).and_call_original
+    described_class.new(YearInReviewCohort.find(cohort.id)).perform
+
+    expect(cohort.reload).to be_announced
+    expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[cohort.blog_post_id]])
+  end
+
   it "creates neither post nor image when the upload fails, and tries again next time" do
     s3.stub_responses(:put_object, ["ServiceUnavailable", {}])
 

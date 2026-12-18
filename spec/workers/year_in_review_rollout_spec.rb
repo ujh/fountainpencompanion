@@ -332,22 +332,26 @@ describe YearInReviewRollout do
       expect(follow_ups).to be_empty
     end
 
-    it "keeps the unpublished post and publishes that one on the next check" do
+    it "keeps the post unpublished until members can be told, and publishes it on the next check" do
       cohort = cohort_2026(pending_user_ids: [])
-      allow(PublishBlogPost).to receive(:new).and_raise(Redis::CannotConnectError)
+      allow(AfterBlogPostPublished).to receive(:perform_async).and_raise(
+        RedisClient::CannotConnectError
+      )
 
-      expect { roll_out(Time.utc(2027, 1, 3, 5)) }.to raise_error(Redis::CannotConnectError)
+      expect { roll_out(Time.utc(2027, 1, 3, 5)) }.to raise_error(RedisClient::CannotConnectError)
 
       draft = cohort.reload.blog_post
       expect(draft).not_to be_published
+      expect(cohort).not_to be_announced
       expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 3, 5, 15)]])
 
-      allow(PublishBlogPost).to receive(:new).and_call_original
+      allow(AfterBlogPostPublished).to receive(:perform_async).and_call_original
       described_class.clear
       roll_out(Time.utc(2027, 1, 3, 5, 15), 2026)
 
       expect(BlogPost.sole).to eq(draft)
       expect(draft.reload.published_at).to eq(Time.utc(2027, 1, 3, 5, 15))
+      expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[draft.id]])
       expect(uploads.size).to eq(1)
       expect(follow_ups).to be_empty
     end

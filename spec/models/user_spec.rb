@@ -66,6 +66,23 @@ describe User do
     end
   end
 
+  describe "#unread" do
+    let(:user) { create(:user) }
+
+    it "lists the unread statuses of published posts only" do
+      published = create(:blog_post, published_at: 1.day.ago)
+      draft = create(:blog_post)
+      read = create(:blog_post, published_at: 2.days.ago)
+      dismissed = create(:blog_post, published_at: 3.days.ago)
+      unread = user.reading_statuses.create!(blog_post: published)
+      user.reading_statuses.create!(blog_post: draft)
+      user.reading_statuses.create!(blog_post: read, read: true)
+      user.reading_statuses.create!(blog_post: dismissed, dismissed: true)
+
+      expect(user.unread).to eq([unread])
+    end
+  end
+
   describe "#year_in_review_rankings?" do
     it "is on unless the member turned it off" do
       expect(build(:user).year_in_review_rankings?).to be(true)
