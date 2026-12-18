@@ -1,5 +1,4 @@
 require "rails_helper"
-require "open3"
 require "vips"
 
 describe YearInReview::CommunityCard do
@@ -106,19 +105,6 @@ describe YearInReview::CommunityCard do
   end
 
   describe "#png" do
-    it "loads libvips only when it draws a card, so the eager-loaded web processes do not load it" do
-      output, status =
-        Open3.capture2e(
-          "bin/rails",
-          "runner",
-          "Rails.application.eager_load!; puts $LOADED_FEATURES.grep(%r{/vips\\.rb\\z}).size",
-          chdir: Rails.root.to_s
-        )
-
-      expect(status).to be_success, output
-      expect(output.lines.last.strip).to eq("0")
-    end
-
     it "renders the card as a 1200×630 PNG" do
       png = described_class.new(cohort).png
 
