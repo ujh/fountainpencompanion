@@ -20,16 +20,23 @@ describe YearInReview::Announcement do
     expect(announcement.title).to eq("FPC 2026 in ink: the community's Year in Review")
   end
 
-  it "starts with the community image, which becomes the post's link preview image" do
+  it "shows the community image after the intro and makes it the post's link preview image" do
     body = announcement.body
 
-    expect(body.lines.first).to eq(
-      "![FPC 2026 in ink: the community's Year in Review](#{image_url})\n"
+    expect(body.split("\n\n").second).to eq(
+      "![FPC 2026 in ink: the community's Year in Review](#{image_url})"
     )
     expect(BlogPost.new(body:).first_image).to eq(image_url)
     image = html.at_css("img")
     expect(image["src"]).to eq(image_url)
     expect(image["alt"]).to eq("FPC 2026 in ink: the community's Year in Review")
+  end
+
+  it "starts with prose, from which the unread banner, the post's description and the feed cut their excerpt" do
+    expect(announcement.body).to start_with(
+      "The Year in Review 2026 is here: a look back at the community's year in ink on Fountain " \
+        "Pen Companion"
+    )
   end
 
   it "has the headline numbers, the top inks, the leading colour family and counts of what members built" do
