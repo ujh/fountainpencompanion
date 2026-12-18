@@ -50,7 +50,7 @@ the cohort's year (validated).
 | `share_options`              | The member's share card choices, default `{"pen": true, "name": false}`; read with string keys |
 | `share_token`                | Token of the share link, unique, `NULL` while not published                |
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
-| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url"}, "story" => {...}}`; `{}` when none (Stored share images below) |
+| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
 
 `YearInReview.released` returns the recaps of released cohorts. Deleting an account deletes its recaps
 (`User has_many :year_in_reviews, dependent: :delete_all`) and enqueues the deletion of their stored
@@ -986,11 +986,19 @@ duplicate jobs are harmless:
   is no images.
 
 It then stores the result in `share_images` with one `UPDATE` that applies only while `share_images`
-still holds what it read and, when it rendered, the token is still the one it rendered for. If that
-holds, it enqueues `DeleteSpacesObjects` for the stored files that are no longer used, so the old files
-are deleted only after the new ones are stored. If the recap changed meanwhile, it leaves what is
-stored, deletes the files it uploaded that are not stored now, and the job enqueues itself again to
-render from the newer state.
+still holds what it read and, when it rendered, the token is still the one it rendered for and the
+owner is still listed. A rendered result always carries a new random `run`, so every run that renders
+writes the row even when the images are unchanged: a run that read an older state (the name on, an ink
+still public) and finishes after a newer run then no longer matches, instead of storing what the member
+has since hidden. If the `UPDATE` applies, it enqueues `DeleteSpacesObjects` for the stored files that
+are no longer used, so the old files are deleted only after the new ones are stored. If the recap
+changed meanwhile, it leaves what is stored, deletes the files it uploaded that are not stored now,
+and the job enqueues itself again to render from the newer state. A recap that is not shared and has
+nothing stored is left alone.
+
+Keys depend only on the token and the content, so turning a choice off and on again reuses a name
+whose file a pending `DeleteSpacesObjects` job is about to delete. That job therefore skips the keys
+that some recap's `share_images` holds again (`YearInReview.stored_share_image_keys_among`, one query).
 
 #### The avatar
 
@@ -1012,6 +1020,7 @@ route and `og:image` never have them.
 | Publishing, publishing again (a new token, so new files), changing the pen or name choice | `UpdateShare` | `RefreshYearInReviewShareImages` |
 | Stopping sharing | `UpdateShare` | `RefreshYearInReviewShareImages`, which deletes the files and clears `share_images` |
 | The member's name, email (the avatar), spam or bot flag, deletion request, or ranking choice changes | `User` `after_update_commit` | `RefreshYearInReviewShareImages` for each published recap of the member (one query) |
+| An expired deletion request is cleared (`update_all`, no callbacks) | `CleanUp` | `RefreshYearInReviewShareImages` for each published recap of those members |
 | An ink is made private or public, or deleted | `CollectedInk` `after_commit` | `RefreshYearInReviewShareImages` for each published recap of the member whose `share_data` refers to the ink (`ShareCard.ink_ids`, one query on the member's recaps) |
 | A recap is built again | `GenerateYearInReviewForUser` | `RefreshYearInReviewShareImages` when the recap is published |
 | A recap is deleted by the generation (member no longer eligible) | `GenerateYearInReviews`, `GenerateYearInReviewForUser` | `DeleteSpacesObjects` for its files (`YearInReview.delete_with_share_images`) |

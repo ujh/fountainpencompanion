@@ -53,6 +53,10 @@ describe YearInReview::StoreShareImages do
     captured
   end
 
+  def stored_keys(recap)
+    YearInReview.stored_share_image_keys(recap.share_images)
+  end
+
   def deleted_keys
     DeleteSpacesObjects.jobs.flat_map { |job| job["args"].first }
   end
@@ -110,7 +114,7 @@ describe YearInReview::StoreShareImages do
 
       expect(store(recap)).to be(true)
 
-      expect(recap.share_images).to eq(stored)
+      expect(recap.share_images.except("run")).to eq(stored.except("run"))
       expect(SpacesUpload.default_client.api_requests.size).to eq(uploads)
       expect(DeleteSpacesObjects.jobs).to be_empty
     end
@@ -119,13 +123,13 @@ describe YearInReview::StoreShareImages do
       it "renders new images without an ink once it is #{what}, then deletes the old ones" do
         recap = published_recap
         store(recap)
-        old_keys = recap.share_images.values.map { _1["key"] }
+        old_keys = stored_keys(recap)
         what == "private" ? ink.update!(private: true) : ink.destroy!
         captured = svgs
 
         expect(store(recap)).to be(true)
 
-        new_keys = recap.share_images.values.map { _1["key"] }
+        new_keys = stored_keys(recap)
         expect(new_keys & old_keys).to be_empty
         expect(captured.size).to eq(2)
         captured.each do |svg|
@@ -174,7 +178,7 @@ describe YearInReview::StoreShareImages do
 
       expect(captured).to all(include("by Ink Fan"))
       expect(captured).to all(exclude("<image"))
-      expect(recap.share_images.keys).to contain_exactly("landscape", "story")
+      expect(recap.share_images.keys).to contain_exactly("landscape", "story", "run")
     end
 
     it "fetches no avatar for a member without a name, who shows up as Anonymous" do
@@ -193,7 +197,7 @@ describe YearInReview::StoreShareImages do
       stub_gravatar
       recap = published_recap(share_options: { "pen" => true, "name" => true })
       store(recap)
-      old_keys = recap.share_images.values.map { _1["key"] }
+      old_keys = stored_keys(recap)
       recap.update!(share_options: { "pen" => true, "name" => false })
       captured = svgs
 
@@ -208,7 +212,7 @@ describe YearInReview::StoreShareImages do
     it "deletes the stored images and clears their URLs once sharing stopped" do
       recap = published_recap
       store(recap)
-      keys = recap.share_images.values.map { _1["key"] }
+      keys = stored_keys(recap)
       recap.update!(share_token: nil, published_at: nil)
 
       expect(store(recap)).to be(true)
@@ -242,12 +246,12 @@ describe YearInReview::StoreShareImages do
     it "renders new images under the new token when published again" do
       recap = published_recap
       store(recap)
-      old_keys = recap.share_images.values.map { _1["key"] }
+      old_keys = stored_keys(recap)
       recap.update!(share_token: "N3wTok3n")
 
       store(recap)
 
-      expect(recap.share_images.values.map { _1["key"] }).to all(include("/share/N3wTok3n-"))
+      expect(stored_keys(recap)).to all(include("/share/N3wTok3n-"))
       expect(deleted_keys).to match_array(old_keys)
     end
   end
@@ -265,6 +269,37 @@ describe YearInReview::StoreShareImages do
       expect(deleted_keys.size).to eq(2)
     end
 
+    it "does not store what an older state showed over what a newer run found unchanged" do
+      stub_gravatar
+      recap = published_recap
+      store(recap)
+      hidden = recap.share_images.except("run")
+      recap.update!(share_options: { "pen" => true, "name" => true })
+      older = described_class.new(YearInReview.find(recap.id))
+      recap.update!(share_options: { "pen" => true, "name" => false })
+      newer = described_class.new(YearInReview.find(recap.id))
+
+      expect(newer.perform).to be(true)
+      expect(older.perform).to be(false)
+
+      expect(recap.reload.share_images.except("run")).to eq(hidden)
+      DeleteSpacesObjects.drain
+      expect(objects.keys).to match_array(stored_keys(recap))
+    end
+
+    it "stores nothing for a member marked as spam while it rendered" do
+      recap = published_recap
+      operation = described_class.new(YearInReview.includes(:user).find(recap.id))
+      User.find(user.id).update!(spam: true)
+
+      expect(operation.perform).to be(false)
+
+      expect(recap.reload.share_images).to eq({})
+      expect(deleted_keys.size).to eq(2)
+      DeleteSpacesObjects.drain
+      expect(objects).to be_empty
+    end
+
     it "does not delete images another run stored under the same names" do
       recap = published_recap
       other = YearInReview.find(recap.id)
@@ -274,7 +309,7 @@ describe YearInReview::StoreShareImages do
       expect(operation.perform).to be(false)
 
       expect(DeleteSpacesObjects.jobs).to be_empty
-      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story")
+      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story", "run")
     end
   end
 end

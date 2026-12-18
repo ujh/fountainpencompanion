@@ -16,6 +16,10 @@ class YearInReview < ApplicationRecord
     viewer&.admin? ? all : released
   end
 
+  def self.owner_listed
+    where(user_id: User.where(spam: false, bot: false, deletion_requested_at: nil).select(:id))
+  end
+
   def self.find_shared!(token)
     eager_load(:cohort, :user).find_by!(share_token: token.to_s)
   end
@@ -24,6 +28,14 @@ class YearInReview < ApplicationRecord
     where("share_images <> '{}'::jsonb")
       .pluck(:share_images)
       .flat_map { |images| stored_share_image_keys(images) }
+  end
+
+  def self.stored_share_image_keys_among(keys)
+    key = Arel.sql("image.value ->> 'key'")
+    joins("CROSS JOIN LATERAL jsonb_each(year_in_reviews.share_images) AS image")
+      .where(key.in(keys))
+      .distinct
+      .pluck(key)
   end
 
   def self.delete_with_share_images

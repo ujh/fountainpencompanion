@@ -393,7 +393,7 @@ describe "Year in Review sharing" do
       recap = store_images(published_recap.reload)
       delete "/year_in_review/2025/share"
       patch "/year_in_review/2025/share", params: { share: { published: "1" } }
-      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story")
+      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story", "run")
 
       get "/year_in_review/2025"
 
@@ -880,7 +880,7 @@ describe "Year in Review sharing" do
     it "replaces the images once an ink they show is made private, and deletes the old ones" do
       recap = published_recap.reload
       Sidekiq::Worker.drain_all
-      old_keys = recap.reload.share_images.values.map { _1["key"] }
+      old_keys = YearInReview.stored_share_image_keys(recap.reload.share_images)
       get "/y/#{recap.share_token}.png"
       old_png = response.body
       rendered = []
@@ -895,7 +895,9 @@ describe "Year in Review sharing" do
       expect(rendered.size).to eq(2)
       expect(rendered).to all(satisfy { |svg| !svg.include?("Shared Blue") })
       expect(objects.keys & old_keys).to be_empty
-      expect(objects.keys).to match_array(recap.reload.share_images.values.map { _1["key"] })
+      expect(objects.keys).to match_array(
+        YearInReview.stored_share_image_keys(recap.reload.share_images)
+      )
       get "/y/#{recap.share_token}.png"
       expect(response.body).not_to eq(old_png)
     end
