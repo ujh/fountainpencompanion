@@ -666,13 +666,15 @@ Companion" with the first two headline numbers; it never names an ink.
   (the count stays). A card left without values is dropped. A reference without an ink id counts as not
   public.
 - the top brand card is dropped as a whole unless every ink in its `collected_ink_ids` is still public
-  and the member's, because its brand name and counts (`inks`, `total_inks`, `brands`) were computed
-  from those inks: with one of them private, the card would still name the brand and count it. The ids
+  and the member's, because its brand name and `inks` were computed from those inks: with one of them
+  private, the card would still name the brand and count it. The ids
   go into the same query as every other ink id. A recap generated before `collected_ink_ids` was stored
   keeps the card while its representative `collected_ink_id` is public.
 - other aggregates are frozen when the recap is generated and not checked again: the palette's
   `families`, `family_count` and `coloured_inks`, which count the public inks with a colour at that
-  time, and the collection and activity counts, which include private inks anyway. An ink made private
+  time; the top brand's `total_inks` and `brands` and the favourite ink's `fills`, which count public
+  inks of the whole collection or of one ink cluster; and the collection and activity counts, which
+  include private inks anyway. An ink made private
   later can still be part of a colour family's share; that tells nothing about which ink it was, so the
   swatches, the only per-ink colour values, are what is checked.
 - pens are named only in `favourite_pen`, and only while `share_options["pen"]` is on; pen fields in
