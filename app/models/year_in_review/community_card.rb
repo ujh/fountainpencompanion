@@ -1,5 +1,3 @@
-require "vips"
-
 class YearInReview::CommunityCard
   WIDTH = 1200
   HEIGHT = 630
@@ -22,6 +20,7 @@ class YearInReview::CommunityCard
   end
 
   def png
+    require "vips"
     Vips::Image.svgload_buffer(svg).pngsave_buffer
   end
 end

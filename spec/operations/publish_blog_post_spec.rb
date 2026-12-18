@@ -33,4 +33,20 @@ describe PublishBlogPost do
     expect(stale).to be_published
     expect(AfterBlogPostPublished.jobs.size).to eq(1)
   end
+
+  it "leaves the post unpublished when it cannot tell members, so publishing it again tells them" do
+    blog_post = create(:blog_post)
+    allow(AfterBlogPostPublished).to receive(:perform_async).and_raise(
+      RedisClient::CannotConnectError
+    )
+
+    expect { described_class.new(blog_post).perform }.to raise_error(
+      RedisClient::CannotConnectError
+    )
+    expect(blog_post.reload.published_at).to be_nil
+
+    allow(AfterBlogPostPublished).to receive(:perform_async).and_call_original
+    expect(described_class.new(blog_post).perform).to be(true)
+    expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[blog_post.id]])
+  end
 end

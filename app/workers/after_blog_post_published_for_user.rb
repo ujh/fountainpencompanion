@@ -12,6 +12,6 @@ class AfterBlogPostPublishedForUser
     blog_post = BlogPost.find_by(id: blog_post_id)
     return unless blog_post
 
-    user.reading_statuses.create!(blog_post: blog_post)
+    user.reading_statuses.find_or_create_by!(blog_post:)
   end
 end

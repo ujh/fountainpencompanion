@@ -6,16 +6,24 @@ class PublishBlogPost
   end
 
   def perform
-    now = Time.current
     published =
-      BlogPost.where(id: blog_post.id, published_at: nil).update_all(
-        published_at: now,
-        updated_at: now
-      )
-    blog_post.reload
-    return false if published.zero?
+      BlogPost.transaction do
+        next false unless mark_published
 
-    AfterBlogPostPublished.perform_async(blog_post.id)
-    true
+        AfterBlogPostPublished.perform_async(blog_post.id)
+        true
+      end
+    blog_post.reload
+    published
+  end
+
+  private
+
+  def mark_published
+    now = Time.current
+    BlogPost.where(id: blog_post.id, published_at: nil).update_all(
+      published_at: now,
+      updated_at: now
+    ) == 1
   end
 end

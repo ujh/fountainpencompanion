@@ -709,7 +709,9 @@ as their shares across the top (the page's generic family colours), and "fpc.ink
   .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
   `libvips42t64` and `fonts-dejavu-core` in its final stage (`Dockerfile`), the development image has
   libvips from its build stage, and CI's RSpec jobs install both packages. Without a font the text would
-  not be drawn: a spec compares the card with and without its text.
+  not be drawn: a spec compares the card with and without its text. `png` requires `vips` itself
+  (the gem is `require: false`), so the eager-loaded web processes never load libvips; a spec boots the
+  app in a separate process and checks it.
 
 ## Image storage
 
@@ -766,13 +768,28 @@ until `announced?`. Each part happens once, however often it runs:
    run publishes the post it created before rather than creating another.
 
 A stored image or post is never replaced, so the owner may edit the post in the admin blog; the post
-cannot be deleted while the cohort points to it (the foreign key refuses it).
+cannot be deleted while the cohort points to it: `BlogPost` has the cohort with
+`dependent: :restrict_with_error` (the foreign key refuses it too), and the admin blog says "Blog post
+was not deleted: Cannot delete record because a dependent year in review cohort exists" and keeps the
+post and its reading statuses.
 
 `PublishBlogPost.new(blog_post).perform` is also what the admin blog's Publish button runs: it sets
 `published_at` only while it is `NULL` (one `UPDATE`), and only then enqueues
 `AfterBlogPostPublished`, which gives every active member an unread status, so the blog's unread-post
 alert shows the post once. It returns whether it published; the admin page says "Blog post was already
-published" otherwise.
+published" otherwise. The `UPDATE` and the enqueue share one transaction, and the job is pushed to
+Redis before the transaction commits (the app does not use Sidekiq's `transactional_push!`), so a post
+is never published without its members being told:
+
+- If the process dies or Redis fails before the push, the transaction rolls back: the post stays
+  unpublished, the cohort is not `announced?`, and the next rollout run publishes it and enqueues the
+  job.
+- If it dies after the push but before the commit, members get statuses for a post that is still a
+  draft. `User#unread` (the alert) lists statuses of published posts only, so they see nothing until
+  the next run publishes the post and enqueues the job again; `AfterBlogPostPublishedForUser` finds or
+  creates the member's status, so nobody gets it twice and a status already read stays read.
+- The job may run before the commit is visible; it does not check `published_at`, so it tells members
+  either way.
 
 `YearInReview::Announcement.new(cohort, image_url:)` writes the post from `cohort.community` only
 (counts, no member names):
