@@ -710,8 +710,8 @@ as their shares across the top (the page's generic family colours), and "fpc.ink
   `libvips42t64` and `fonts-dejavu-core` in its final stage (`Dockerfile`), the development image has
   libvips from its build stage, and CI's RSpec jobs install both packages. Without a font the text would
   not be drawn: a spec compares the card with and without its text. `png` requires `vips` itself
-  (the gem is `require: false`), so the eager-loaded web processes never load libvips; a spec boots the
-  app in a separate process and checks it.
+  (the gem is `require: false`), so the eager-loaded web processes never load libvips; a spec
+  (`spec/config/eager_load_spec.rb`) boots the app in a separate process and checks it.
 
 ## Image storage
 
@@ -731,7 +731,9 @@ content type and `Cache-Control: public, max-age=31536000, immutable`, and retur
 `<public URL>/<key>`. The client sends checksums only where S3 requires them, as Spaces does not
 accept every checksum newer AWS SDKs add. With an endpoint override it addresses the bucket in the path
 (`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
-`SpacesUpload::MissingCredentials`, in every environment.
+`SpacesUpload::MissingCredentials`, in every environment. Like libvips, the AWS SDK (`aws-sdk-s3`,
+`require: false`) is loaded only when `SpacesUpload.default_client` builds a client, so the web
+processes do not load it; the same eager-load spec checks it.
 
 In development `docker-compose up` starts a local S3 server in its place: the `spaces` service runs
 SeaweedFS (`chrislusf/seaweedfs`, `weed mini`, telemetry off) with its data in the `spaces_data`
@@ -810,8 +812,8 @@ is never published without its members being told:
 Ink names are escaped for Markdown, so a name shows as typed and cannot add links, emphasis or HTML
 (`BlogPostFormatter` sanitises the HTML anyway). A section without stored numbers is left out.
 
-On the production copy (2025, dev fallback for the upload, Sidekiq faked, rolled back) a run that
-releases and announces takes about 0.3 s; the PNG is about 60 KB.
+For the 2025 cohort of the production copy the PNG is about 60 KB; rendering it takes about 0.1 s and
+uploading it to the local S3 server about 0.1 s.
 
 ## Link previews
 

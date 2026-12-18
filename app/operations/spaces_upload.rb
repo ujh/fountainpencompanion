@@ -1,5 +1,3 @@
-require "aws-sdk-s3"
-
 class SpacesUpload
   BUCKET = "fpc".freeze
   REGION = "nyc3".freeze
@@ -11,6 +9,8 @@ class SpacesUpload
   end
 
   def self.default_client(env = ENV)
+    require "aws-sdk-s3"
+
     key = env["DO_SPACES_KEY"]
     secret = env["DO_SPACES_SECRET"]
     if key.blank? || secret.blank?
