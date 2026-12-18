@@ -12,6 +12,10 @@ class YearInReview < ApplicationRecord
 
   scope :released, -> { joins(:cohort).merge(YearInReviewCohort.released) }
 
+  def self.visible_to(viewer)
+    viewer&.admin? ? all : released
+  end
+
   def self.find_shared!(token)
     eager_load(:cohort, :user).find_by!(share_token: token.to_s)
   end

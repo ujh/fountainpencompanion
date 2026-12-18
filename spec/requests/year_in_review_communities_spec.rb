@@ -1,6 +1,9 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe "Year in Review community page" do
+  include RSpec::Rails::MinitestAssertionAdapter
+  include ActiveRecord::Assertions::QueryAssertions
   include YearInReviewCommunityData
 
   let(:community) { community_data }
@@ -32,13 +35,6 @@ describe "Year in Review community page" do
 
   def meta(property)
     document.at_css("meta[property='#{property}'], meta[name='#{property}']")&.[]("content")
-  end
-
-  def sql_queries
-    queries = []
-    callback = lambda { |*, payload| queries << payload[:sql] unless payload[:name] == "SCHEMA" }
-    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
-    queries
   end
 
   describe "release gate" do
@@ -436,7 +432,11 @@ describe "Year in Review community page" do
       cohort
       get "/year_in_review/2025/community"
 
-      queries = sql_queries { get "/year_in_review/2025/community" }
+      assert_queries_count(2) do
+        assert_queries_match(/macro_clusters|brand_clusters|pens_models/, count: 1) do
+          get "/year_in_review/2025/community"
+        end
+      end
 
       links = document.css("[data-section] a").map { |link| [link.text, link["href"]] }
       expect(links).to contain_exactly(
@@ -448,9 +448,6 @@ describe "Year in Review community page" do
       )
       expect(section_text("top_inks")).to include("Sky Ink", "Copper Ink")
       expect(section_text("brands")).to include("Big Brand")
-      link_queries = queries.grep(/macro_clusters|brand_clusters|pens_models/)
-      expect(link_queries.size).to eq(1)
-      expect(queries.size).to be <= 3
     end
   end
 

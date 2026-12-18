@@ -10,7 +10,7 @@
       ' Every year since #{years.first}, #{note}: deleted accounts, inks and fills are gone, so the
       ' numbers are lower than they were at the time. A gap means too few members were behind a
       | number to show it.
-    - if rising["family"] && years.size > 1
+    - if rising["family"]
       p class="fpc-yir-trends__rising" data-trend="rising_colour"
         span class="fpc-yir-swatch fpc-yir-swatch--dot" style=year_in_review_family_style(rising["family"]) aria-hidden="true"
         ' Rising colour: #{rising["family"]}, #{year_in_review_percent(rising["share"])} of fills in
