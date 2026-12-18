@@ -122,7 +122,8 @@ Rails.application.routes.draw do
       to: "year_in_review_communities#show",
       as: :year_in_review_community,
       constraints: {
-        year: /\d{4}/
+        year: /\d{4}/,
+        format: /html|svg/
       }
   patch "year_in_review/:year/share",
         to: "year_in_review_shares#update",

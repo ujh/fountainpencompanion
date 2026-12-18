@@ -109,9 +109,10 @@ RUN --mount=type=secret,id=HONEYBADGER_API_KEY,required=false \
 # Final stage for app image
 FROM base AS prod
 
-# Install packages needed to run the app
+# Install packages needed to run the app. libvips (with librsvg) and a font render the Year in
+# Review community card from SVG to PNG.
 RUN apt-get update -qq && \
-  apt-get install --no-install-recommends -y libpq5 curl && \
+  apt-get install --no-install-recommends -y libpq5 curl libvips42t64 fonts-dejavu-core && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Copy built artifacts: gems, application

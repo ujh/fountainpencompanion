@@ -451,6 +451,61 @@ describe "Year in Review community page" do
     end
   end
 
+  describe "community card" do
+    def svg
+      Nokogiri.XML(response.body, &:strict)
+    end
+
+    it "is an SVG image of the released year for anyone" do
+      cohort.update!(released_at: Time.current)
+
+      get "/year_in_review/2025/community.svg"
+
+      expect(response).to be_successful
+      expect(response.media_type).to eq("image/svg+xml")
+      expect(response.headers["Cache-Control"]).to eq("max-age=300, private")
+      expect(%w[width height].map { svg.root[_1] }).to eq(%w[1200 630])
+      expect(svg.xpath("//text()").map(&:text).join(" ").squish).to include(
+        "FPC 2025 in ink",
+        "Ink of the year Grape Ink"
+      )
+    end
+
+    it "is hidden before the release, except from admins" do
+      cohort.update!(released_at: nil)
+
+      get "/year_in_review/2025/community.svg"
+      expect(response).to have_http_status(:not_found)
+
+      sign_in(create(:user))
+      get "/year_in_review/2025/community.svg"
+      expect(response).to have_http_status(:not_found)
+
+      sign_in(create(:user, :admin))
+      get "/year_in_review/2025/community.svg"
+      expect(response).to be_successful
+      expect(response.media_type).to eq("image/svg+xml")
+    end
+
+    it "does not become the page a visitor returns to after logging in" do
+      cohort.update!(released_at: Time.current)
+      member = create(:user, password: "a-long-password")
+
+      get "/year_in_review/2025/community.svg"
+      post "/users/sign_in", params: { user: { email: member.email, password: "a-long-password" } }
+
+      expect(response).not_to redirect_to("/year_in_review/2025")
+    end
+
+    it "has no other formats" do
+      cohort.update!(released_at: Time.current)
+
+      get "/year_in_review/2025/community.json"
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe "meta tags" do
     it "describes the page with the headline numbers and an absolute image" do
       cohort.update!(year: 2026, cutoff_on: Date.new(2027))
@@ -468,6 +523,16 @@ describe "Year in Review community page" do
       expect(meta("og:image:alt")).to eq("FPC in ink: the community's Year in Review")
       expect(meta("twitter:card")).to eq("summary_large_image")
       expect(Rails.public_path.join("images/year_in_review/community.png")).to be_file
+    end
+
+    it "shows the year's community image once the rollout stored it" do
+      cohort.update!(community_image_url: "https://fpc.nyc3.cdn.digitaloceanspaces.com/c.png")
+
+      get "/year_in_review/2025/community"
+
+      expect(meta("og:image")).to eq("https://fpc.nyc3.cdn.digitaloceanspaces.com/c.png")
+      expect(meta("og:image:width")).to eq("1200")
+      expect(meta("og:image:height")).to eq("630")
     end
   end
 end

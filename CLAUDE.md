@@ -25,7 +25,8 @@ The app runs via Docker (OrbStack recommended). All commands should be run throu
 docker-compose up
 ```
 
-This starts: app (Puma), webpack (dev server), sidekiq (workers), postgres, and redis.
+This starts: app (Puma), webpack (dev server), sidekiq (workers), postgres, redis, and spaces (SeaweedFS, a
+local S3 server in place of the DigitalOcean Spaces bucket; see docs/year-in-review.md, Image storage).
 
 The `sidekiq` container runs `config/sidekiq_schedule.yml` like production, so scheduled jobs fetch real
 feeds and agents can make paid LLM calls. It loads the bundle at boot: restart it

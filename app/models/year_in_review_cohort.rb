@@ -7,6 +7,7 @@ class YearInReviewCohort < ApplicationRecord
   }.freeze
 
   has_many :year_in_reviews, dependent: :delete_all, inverse_of: :cohort
+  belongs_to :blog_post, optional: true
 
   validates :year, presence: true, uniqueness: true, numericality: { only_integer: true }
   validates :generated_at, presence: true
@@ -27,6 +28,10 @@ class YearInReviewCohort < ApplicationRecord
     released = self.class.where(id:, released_at: nil).update_all(released_at: now, updated_at: now)
     reload
     released == 1
+  end
+
+  def announced?
+    released? && blog_post&.published? || false
   end
 
   def whole_year?
