@@ -23,7 +23,10 @@ class YearInReviewCohort < ApplicationRecord
   end
 
   def release!
-    update!(released_at: Time.now.utc)
+    now = Time.now.utc
+    released = self.class.where(id:, released_at: nil).update_all(released_at: now, updated_at: now)
+    reload
+    released == 1
   end
 
   def whole_year?
