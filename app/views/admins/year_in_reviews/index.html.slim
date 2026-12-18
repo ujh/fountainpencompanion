@@ -1,7 +1,7 @@
 - content_for :title, "Year in Review"
 
 - if @cohorts.empty?
-  p class="text-muted" No year has been generated yet. Run bin/rails year_in_review:generate YEAR=2026.
+  p class="text-muted" No year has been generated yet. YearInReviewRollout generates the previous year from January 2.
 - @cohorts.each do |cohort|
   - counts = @profile_counts.select { |(cohort_id, _), _| cohort_id == cohort.id }.transform_keys(&:last)
   section class="mb-5" data-year=cohort.year
@@ -20,6 +20,9 @@
         tr
           th Eligible members
           td= number_with_delimiter(cohort.user_count)
+        tr
+          th Pending members
+          td= number_with_delimiter(cohort.pending_user_ids.size)
         tr
           th Recaps
           td= number_with_delimiter(counts.values.sum)

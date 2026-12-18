@@ -9,9 +9,9 @@ The data layer of a yearly recap for members. What exists so far:
   over the years;
 - the recap of one member: the cards of the private page, the subset a share card may show, an activity
   profile and the "Features to try" tips of the private page, with their check when the page is shown;
-- the generation run that builds the cohort and every member's recap, the daily job that generates and
-  releases the previous year in January without anyone's help, and rake tasks that start a run, release
-  a year and show its state by hand;
+- the generation run that builds the cohort and every member's recap, and the rollout job that generates
+  and releases the previous year in January without anyone's help, or any past year when started by
+  hand;
 - the member's private page, its release gate, and an admin preview of any member's recap;
 - the public community page of the year and the pages' link preview tags;
 - sharing: a member publishes a share card with a revocable link, as a page and as an SVG image, and
@@ -470,12 +470,11 @@ this code no longer knows are dropped.
 
 Two Sidekiq workers on the `low` queue build a year:
 
-- `GenerateYearInReviews.perform_async(year, cutoff_on = nil)` runs `BuildCohort` (`cutoff_on` is an
-  ISO date, by default today's UTC date, clamped to the year), deletes the year's recaps of members who
-  are not in the eligible set any more, and then pushes one `GenerateYearInReviewForUser` job per
-  eligible member with `Sidekiq::Client.push_bulk`, 1,000 per call. It has no retries: a failed run is
-  started again by the next rollout run or by hand. When `BuildCohort` fails, nothing is deleted or
-  enqueued.
+- `GenerateYearInReviews` (`perform(year)`, run inline by the rollout) runs `BuildCohort` with the
+  year's own cutoff (today's UTC date, at most January 1 of the next year), deletes the year's recaps of
+  members who are not in the eligible set any more, and then pushes one `GenerateYearInReviewForUser`
+  job per eligible member with `Sidekiq::Client.push_bulk`, 1,000 per call. It has no retries: a failed
+  run is started again by the rollout. When `BuildCohort` fails, nothing is deleted or enqueued.
 - `GenerateYearInReviewForUser.perform_async(cohort_id, user_id)` runs `Build` for the member and the
   cohort. It does nothing when the cohort is gone, and deletes the member's recap of that year when
   `Build` finds the member no longer eligible (for example marked as spam since the cohort was built).
@@ -497,34 +496,41 @@ member twice changes nothing, so retries and duplicate jobs never count twice. T
 (`generation_finished?`) when the array is empty. Running the generation again resets the array to the
 new run's members and `generated_at` to the new time.
 
-### Automatic rollout
+### Rollout
 
-`YearInReviewRollout` runs every day at 05:00 (`config/sidekiq_schedule.yml`, `low` queue, no
-retries; the next day's run is the retry). It acts only from January 2 to the end of February (UTC) and
-only on the previous calendar year; on other days it does nothing, so the 2025 cohort in a development
-copy stays as it is. Each run does one of these:
+`YearInReviewRollout` is the only entry point; nothing else generates or releases a year. It runs on the
+`low` queue without retries (the next run is the retry) in two ways:
 
-| State of the previous year's cohort                     | What the run does                                          |
+- Every day at 05:00 UTC without a year (`config/sidekiq_schedule.yml`). It acts only from January 2
+  to the end of February (UTC), and only on the previous calendar year; on other days it does nothing,
+  so the 2025 cohort in a development copy stays as it is.
+- By hand with a year, for example `YearInReviewRollout.perform_async(2025)` in a development console
+  to try the whole rollout on the 2025 cohort of the development copy. A given year skips the date
+  window. A year that is not over yet raises `ArgumentError` and changes nothing: its cohort would be
+  generated again on every run, and releasing part of a year would keep the daily run from generating
+  the whole year in January.
+
+Each run does one of these with the year's cohort:
+
+| State of the year's cohort                              | What the run does                                          |
 | ------------------------------------------------------- | ---------------------------------------------------------- |
-| None                                                    | Runs `GenerateYearInReviews` for the year (cutoff January 1) |
-| Not released, `cutoff_on` before January 1 (generated during the year) | Runs `GenerateYearInReviews` again for the whole year |
-| Not released, generation finished                       | Releases it (`YearInReviewCohort#release!`)                |
+| None                                                    | Runs `GenerateYearInReviews` for the year (cutoff January 1 of the next year) |
+| Not released, `cutoff_on` before the year's end (generated during the year) | Runs `GenerateYearInReviews` again for the whole year |
+| Not released, generation finished                       | Releases it                                                |
 | Not released, members pending, `generated_at` at least 3 days ago (`GRACE_PERIOD`) | Releases it and reports the number of pending members to Honeybadger (`YearInReviewUnfinished`) |
 | Not released, members pending, within the grace period  | Nothing                                                    |
 | Released                                                | Nothing                                                    |
 
-So the year is generated on January 2 at 05:00 and, when every member job finished, released on
-January 3 at 05:00. Recaps of jobs that died permanently can be built afterwards by running the
-generation again by hand; it keeps the release.
+Both releases go through the private `release` method (`YearInReviewCohort#release!`), the one place
+where steps that follow a release are added.
 
-| Rake task                                    | What it does                                                               |
-| -------------------------------------------- | -------------------------------------------------------------------------- |
-| `year_in_review:generate YEAR=2026`          | Enqueues `GenerateYearInReviews` for the year; `CUTOFF_ON=YYYY-MM-DD` sets the cutoff |
-| `year_in_review:release YEAR=2026`           | Sets the cohort's `released_at` to now (`release!`, as the rollout); fails when the year has no cohort |
-| `year_in_review:status YEAR=2026`            | Prints year, `generated_at`, `cutoff_on`, release, `user_count`, pending members, stored and shared recaps, recaps per profile |
-
-The rake tasks are for development (for example to look at the 2025 cohort of the development copy) and
-for re-running a generation in production; the rollout needs none of them.
+While the cohort is not released after a run, the run schedules the next check of the same year in 15
+minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when the daily run started it), so the
+release follows the last member job without waiting for the next day. It schedules no second check
+while one for the same year is already in Sidekiq's scheduled set. Once the year is released, or on a
+daily run outside the window, nothing is scheduled. So the year is generated on January 2 at 05:00 and
+released at the first check after every member job finished, usually within the hour; a year with
+failed member jobs is checked every 15 minutes until the grace period ends and it is released.
 
 On the production copy (2025, one process, no Sidekiq) the cohort takes about 10 s and the 2,712 member
 builds about 4 minutes in total, about 80 ms each.
@@ -538,14 +544,12 @@ Nothing has to be started by hand. Things worth a look:
    and the same for `ErrorReport`. Both features are newer than the dev copy, which has no loves and one
    report, so their card (`loves_and_reports`) and tips (`love_reviews`, `report_problem`) were only seen
    in specs.
-2. Between the generation and the release (January 2 and 3), spot-check a few recaps of each profile in
-   the admin preview (`/admins/year_in_reviews`, linked from the admin navigation), which works before the
-   release. `bin/rails year_in_review:status YEAR=2026` shows the pending members.
+2. Between the generation and the release, `/admins/year_in_reviews` (linked from the admin navigation)
+   shows the cohort's generation and release times and its pending members; its admin preview, which
+   works before the release, lets you spot-check a few recaps of each profile.
 3. A Honeybadger `YearInReviewUnfinished` notice means the year was released with members whose job
-   failed: check the failed jobs, then run `bin/rails year_in_review:generate YEAR=2026` in
-   `fly ssh console -a fountainpencompanion --select` (`cd /app` first) to build them.
-
-Generating again after the release is safe (see above), but changes the members' numbers.
+   failed: they get the "Not enough ink this year" page instead of their recap. The failed jobs are in
+   Sidekiq's dead set.
 
 ## Private page
 
@@ -589,8 +593,8 @@ problem reports). The share step comes last (see Sharing). The styles live in
 
 ## Admin preview
 
-`/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members, recaps
-per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
+`/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members,
+members whose job has not finished (`pending_user_ids`), recaps per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
 first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which renders
 that member's stored recap with the same partials in the application layout, released or not, without
 the member page's "Only you can see this page". For a member without a stored recap it builds one with
@@ -641,8 +645,9 @@ On the production copy the 2025 page takes two queries (the cohort and the links
 
 ## Announcement
 
-A blog post announces the year once it is released; publish it after the release, as both pages are a
-404 for members before. The blog's unread-post alert shows it to every member. The post carries the
+A blog post announces the year once it is released. The rollout will publish it automatically right
+after the release (built in the next change), as both pages are a 404 for members before; there is no
+manual step. The blog's unread-post alert shows it to every member. The post carries the
 community's picture of the year and links to `/year_in_review/:year/community` and
 `/year_in_review/:year`, which takes each signed-in member to their own recap and logged-out visitors to
 the community page.

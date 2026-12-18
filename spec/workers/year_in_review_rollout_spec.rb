@@ -3,10 +3,19 @@ require "rails_helper"
 describe YearInReviewRollout do
   include YearInReviewHelpers
 
-  before { allow(Honeybadger).to receive(:notify) }
+  before do
+    allow(Honeybadger).to receive(:notify)
+    allow(Sidekiq::ScheduledSet).to receive(:new) do
+      Sidekiq::Worker.jobs.select { |job| job.key?("at") }.map { |job| Sidekiq::JobRecord.new(job) }
+    end
+  end
 
-  def roll_out(at)
-    travel_to(at) { described_class.new.perform }
+  def roll_out(at, year = nil)
+    travel_to(at) { described_class.new.perform(year) }
+  end
+
+  def follow_ups
+    described_class.jobs.map { |job| [job["args"], Time.at(job["at"]).utc] }
   end
 
   def cohort_2026(**attributes)
@@ -39,6 +48,7 @@ describe YearInReviewRollout do
         expect(YearInReviewCohort.sole).to eq(finished)
         expect(finished.reload).not_to be_released
         expect(GenerateYearInReviewForUser.jobs).to be_empty
+        expect(follow_ups).to be_empty
       end
     end
   end
@@ -81,10 +91,25 @@ describe YearInReviewRollout do
       expect(YearInReviewCohort.find_by(year: 2026)).to be_present
       expect(older.reload).not_to be_released
     end
+
+    it "checks again for the year in 15 minutes" do
+      add_ink(member)
+
+      roll_out(Time.utc(2027, 1, 2, 5))
+
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 2, 5, 15)]])
+    end
+
+    it "checks again even when nobody was active" do
+      roll_out(Time.utc(2027, 1, 2, 5))
+
+      expect(YearInReviewCohort.sole).to have_attributes(user_count: 0, released_at: nil)
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 2, 5, 15)]])
+    end
   end
 
   describe "with a cohort generated before the year ended" do
-    it "generates the year again up to its end" do
+    it "generates the year again up to its end and checks again in 15 minutes" do
       cohort = cohort_2026(cutoff_on: Date.new(2026, 12, 20), generated_at: Time.utc(2026, 12, 20))
 
       roll_out(Time.utc(2027, 1, 2, 5))
@@ -94,17 +119,19 @@ describe YearInReviewRollout do
         generated_at: Time.utc(2027, 1, 2, 5),
         released_at: nil
       )
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 2, 5, 15)]])
     end
   end
 
   describe "with the previous year's cohort generated" do
-    it "keeps it unreleased while members are pending" do
+    it "keeps it unreleased while members are pending and checks again in 15 minutes" do
       cohort = cohort_2026(pending_user_ids: [1, 2])
 
       roll_out(Time.utc(2027, 1, 5, 4, 59))
 
       expect(cohort.reload).not_to be_released
       expect(Honeybadger).not_to have_received(:notify)
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 5, 5, 14)]])
     end
 
     it "releases it once every member is generated" do
@@ -115,6 +142,7 @@ describe YearInReviewRollout do
       expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 3, 5))
       expect(Honeybadger).not_to have_received(:notify)
       expect(GenerateYearInReviewForUser.jobs).to be_empty
+      expect(follow_ups).to be_empty
     end
 
     it "releases it after the grace period with pending members and reports how many" do
@@ -123,6 +151,7 @@ describe YearInReviewRollout do
       roll_out(Time.utc(2027, 1, 5, 5))
 
       expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 5, 5))
+      expect(follow_ups).to be_empty
       expect(Honeybadger).to have_received(:notify).once.with(
         "Year in Review 2026 released with 3 members not generated",
         error_class: "YearInReviewUnfinished",
@@ -145,6 +174,7 @@ describe YearInReviewRollout do
         generated_at: Time.utc(2027, 1, 2, 5)
       )
       expect(Honeybadger).not_to have_received(:notify)
+      expect(follow_ups).to be_empty
     end
 
     it "leaves a released cohort of part of the year alone" do
@@ -162,6 +192,94 @@ describe YearInReviewRollout do
         released_at: Time.utc(2026, 12, 21)
       )
       expect(GenerateYearInReviewForUser.jobs).to be_empty
+      expect(follow_ups).to be_empty
+    end
+  end
+
+  describe "the check 15 minutes later" do
+    it "is scheduled once per year, however often the year is checked" do
+      cohort_2026(pending_user_ids: [1])
+
+      roll_out(Time.utc(2027, 1, 2, 5))
+      roll_out(Time.utc(2027, 1, 2, 5, 5), 2026)
+      roll_out(Time.utc(2027, 1, 2, 5, 10))
+
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 2, 5, 15)]])
+    end
+
+    it "is scheduled next to checks of other years and other jobs with the same argument" do
+      cohort_2026(pending_user_ids: [1])
+      travel_to(Time.utc(2027, 1, 2, 4)) do
+        described_class.perform_in(1.hour, 2025)
+        GenerateYearInReviews.perform_in(1.hour, 2026)
+      end
+
+      roll_out(Time.utc(2027, 1, 2, 5))
+
+      expect(follow_ups).to contain_exactly(
+        [[2025], Time.utc(2027, 1, 2, 5)],
+        [[2026], Time.utc(2027, 1, 2, 5, 15)]
+      )
+    end
+
+    it "is scheduled again by the check itself while members are pending" do
+      cohort_2026(pending_user_ids: [1])
+      roll_out(Time.utc(2027, 1, 2, 5))
+      year = described_class.jobs.sole["args"].sole
+      described_class.clear
+
+      roll_out(Time.utc(2027, 1, 2, 5, 15), year)
+
+      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 2, 5, 30)]])
+    end
+  end
+
+  describe "with a year given" do
+    it "generates the year outside the rollout period" do
+      active = member
+      add_ink(active, at: Time.utc(2025, 6, 1))
+
+      roll_out(Time.utc(2026, 12, 18, 10), 2025)
+
+      expect(YearInReviewCohort.sole).to have_attributes(
+        year: 2025,
+        cutoff_on: Date.new(2026),
+        generated_at: Time.utc(2026, 12, 18, 10),
+        pending_user_ids: [active.id]
+      )
+      expect(follow_ups).to eq([[[2025], Time.utc(2026, 12, 18, 10, 15)]])
+    end
+
+    it "releases the year outside the rollout period once every member is generated" do
+      cohort = create(:year_in_review_cohort, year: 2025, cutoff_on: Date.new(2026))
+
+      roll_out(Time.utc(2026, 12, 18, 10), 2025)
+
+      expect(cohort.reload.released_at).to eq(Time.utc(2026, 12, 18, 10))
+      expect(follow_ups).to be_empty
+    end
+
+    it "rolls out the year from the first day after it" do
+      roll_out(Time.utc(2027, 1, 1), 2026)
+
+      expect(YearInReviewCohort.sole).to have_attributes(year: 2026, cutoff_on: Date.new(2027))
+    end
+
+    [
+      [2026, Time.utc(2026, 12, 31, 23, 59)],
+      [2027, Time.utc(2026, 12, 18, 10)]
+    ].each do |year, time|
+      it "refuses #{year} on #{time.iso8601}, before the year is over" do
+        add_ink(member)
+
+        expect { roll_out(time, year) }.to raise_error(
+          ArgumentError,
+          "The Year in Review #{year} can only roll out once the year is over"
+        )
+
+        expect(YearInReviewCohort.count).to eq(0)
+        expect(follow_ups).to be_empty
+      end
     end
   end
 
@@ -173,11 +291,12 @@ describe YearInReviewRollout do
 
     roll_out(Time.utc(2027, 1, 2, 5))
     GenerateYearInReviewForUser.drain
-    roll_out(Time.utc(2027, 1, 3, 5))
+    travel_to(Time.utc(2027, 1, 2, 5, 15)) { described_class.drain }
 
     cohort = YearInReviewCohort.sole
-    expect(cohort.released_at).to eq(Time.utc(2027, 1, 3, 5))
+    expect(cohort.released_at).to eq(Time.utc(2027, 1, 2, 5, 15))
     expect(YearInReview.where(cohort:).pluck(:user_id)).to contain_exactly(first.id, second.id)
     expect(Honeybadger).not_to have_received(:notify)
+    expect(follow_ups).to be_empty
   end
 end
