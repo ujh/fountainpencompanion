@@ -1,9 +1,2 @@
 - content_for :title, "Dashboard"
-- if @year_in_review_year
-  div class="alert alert-info fpc-yir-banner" data-banner="year-in-review"
-    ' Your #{@year_in_review_year} in ink is ready:
-    = link_to "see your Year in Review", year_in_review_path(@year_in_review_year)
-    ' , or look at
-    = link_to "the community's #{@year_in_review_year}", year_in_review_community_path(@year_in_review_year)
-    | .
 div id="dashboard"

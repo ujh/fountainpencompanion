@@ -12,7 +12,7 @@ The data layer of a yearly recap for members. What exists so far:
 - the generation run that builds the cohort and every member's recap, and the rake tasks that start it,
   release a year and show its state;
 - the member's private page, its release gate, and an admin preview of any member's recap;
-- the public community page of the year, the dashboard banner and the pages' link preview tags.
+- the public community page of the year and the pages' link preview tags.
 
 ## Tables
 
@@ -583,12 +583,13 @@ page never says "0":
 
 On the production copy the 2025 page takes two queries (the cohort and the links) and about 50 ms.
 
-## Dashboard banner
+## Announcement
 
-The dashboard shows a banner to a member with a recap of a released year, from the release until the
-end of February of the following year (in the member's time zone). It links to the member's recap and
-the community page. `YearInReview.banner_year(on:)` looks the year up with one query on the member's
-recaps (the `user_id, year` index), the newest year if there are several.
+A blog post announces the year once it is released; publish it after the release, as both pages are a
+404 for members before. The blog's unread-post alert shows it to every member. The post carries the
+community's picture of the year and links to `/year_in_review/:year/community` and
+`/year_in_review/:year`, which takes each signed-in member to their own recap and logged-out visitors to
+the community page.
 
 ## Link previews
 

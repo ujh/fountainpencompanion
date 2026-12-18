@@ -99,36 +99,4 @@ describe YearInReview do
       )
     end
   end
-  describe ".banner_year" do
-    def recap(year:, released: true, user: member)
-      cohort =
-        create(:year_in_review_cohort, year:, released_at: (Time.utc(year + 1, 1, 6) if released))
-      create(:year_in_review, user:, cohort:)
-    end
-
-    let(:member) { create(:user) }
-
-    it "is a released year until March 1 of the year after it" do
-      recap(year: 2025)
-      recaps = member.year_in_reviews
-
-      expect(recaps.banner_year(on: Date.new(2026, 1, 1))).to eq(2025)
-      expect(recaps.banner_year(on: Date.new(2026, 2, 28))).to eq(2025)
-      expect(recaps.banner_year(on: Date.new(2026, 3, 1))).to be_nil
-    end
-
-    it "is the newest released year" do
-      recap(year: 2025)
-      recap(year: 2026)
-
-      expect(member.year_in_reviews.banner_year(on: Date.new(2027, 2, 1))).to eq(2026)
-    end
-
-    it "skips unreleased years and other members' recaps" do
-      recap(year: 2026, released: false)
-      recap(year: 2025, user: create(:user))
-
-      expect(member.year_in_reviews.banner_year(on: Date.new(2026, 1, 10))).to be_nil
-    end
-  end
 end
