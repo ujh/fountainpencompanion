@@ -318,6 +318,119 @@ describe "Year in Review sharing" do
       expect(response.body).not_to include("data-card=\"suggester\"")
     end
 
+    describe "wording" do
+      def every_variant_sections(ink_id)
+        sections = every_card_sections.deep_dup
+        sections["your_year"] << recap_card(
+          "intro",
+          "new_member" => true,
+          "joined_month" => 4,
+          "new_members" => 1568
+        )
+        sections["collection"] << recap_card("milestone", "count" => 500)
+        sections["contributions"] += [
+          recap_card("reviews", "submitted" => 1, "loves_received" => 2),
+          recap_card("catalogue", "items" => 3)
+        ]
+        point_inks_at(sections, ink_id)
+      end
+
+      def point_inks_at(value, ink_id)
+        case value
+        when Hash
+          value.to_h do |key, entry|
+            [key, key == "collected_ink_id" ? ink_id : point_inks_at(entry, ink_id)]
+          end
+        when Array
+          value.map { |entry| point_inks_at(entry, ink_id) }
+        else
+          value
+        end
+      end
+
+      def every_variant_recap
+        recap =
+          create(
+            :year_in_review,
+            user:,
+            cohort:,
+            share_data: {
+              "sections" => every_variant_sections(ink.id)
+            }
+          )
+        YearInReview::UpdateShare.new(recap, published: true).perform
+        recap.reload
+      end
+
+      def share_card_text
+        document.at_css("[data-share-card]").xpath(".//text()").map(&:text).join(" ").squish
+      end
+
+      it "describes the member's year without addressing the visitor" do
+        recap = every_variant_recap
+
+        get "/y/#{recap.share_token}"
+
+        expect(document.css("[data-share-card] [data-card]").map { _1["data-card"] }.uniq).to eq(
+          YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.keys - %w[pens_in_community]
+        )
+        expect(share_card_text).not_to match(/\byou(r|rs|'ve|'re|'d)?\b/i)
+        expect(share_card_text).not_to include("Welcome to FPC")
+        expect(document.css("[data-share-card] h2").map { _1.text.squish }).to eq(
+          ["The year", "The collection", "Contributions", "Rankings"]
+        )
+        expect(share_card_text).to include(
+          "Member since 2017: this was the 9th year with FPC. Here's how the year in ink went.",
+          "New on FPC Joined FPC in April 2025, one of 1,568 new members this year. " \
+            "A very first Year in Review.",
+          "Busy with ink on 1,234 days this year.",
+          "38 refills of a pairing tried before",
+          "Most-filled ink",
+          "Favourite pairing",
+          "6 times asked The suggester helped pick what to ink next.",
+          "At the end of 2025, the collection held:",
+          "Added to FPC in 2025:",
+          "Added to FPC since joining:",
+          "41 of 63 inks, out of 14 brands in the collection.",
+          "Inks in the community",
+          "only in this collection",
+          "Nibs",
+          "Long-time companion",
+          "In the collection since June 2017, and still going strong.",
+          "1,000th ink It was",
+          "500th ink Passed 500 inks on FPC this year.",
+          "Added 9 reviews to FPC for 8 inks. For 2 inks it was the very first. " \
+            "The reviews were loved 5 times.",
+          "Submitted 1 review to FPC. The reviews were loved 2 times.",
+          "Wrote 9 ink descriptions (7 were the first ever)",
+          "Improved 3 ink or brand pages on FPC.",
+          "First to add 4 inks to FPC",
+          "Loved 11 reviews",
+          "Reported 2 problems",
+          "One of 1,274 members who made FPC better in 2025."
+        )
+      end
+
+      it "previews the same wording on the member's private page" do
+        recap = every_variant_recap
+        sign_in(user)
+
+        get "/year_in_review/#{recap.year}"
+
+        preview = document.at_css("[data-share=preview]").text.squish
+        expect(preview).not_to match(/\byou(r|rs|'ve|'re|'d)?\b/i)
+        expect(preview).to include("Added 9 reviews to FPC for 8 inks.")
+      end
+
+      it "has the year as its page heading" do
+        recap = published_recap.reload
+
+        get "/y/#{recap.share_token}"
+
+        expect(document.css("h1").map { _1.text.squish }).to eq(["2025 in ink"])
+      end
+    end
+
     it "is not indexed by search engines" do
       recap = published_recap.reload
 
