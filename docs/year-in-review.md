@@ -502,13 +502,26 @@ new run's members and `generated_at` to the new time.
 `low` queue without retries (the next run is the retry) in two ways:
 
 - Every day at 05:00 UTC without a year (`config/sidekiq_schedule.yml`). It acts only from January 2
-  to the end of February (UTC), and only on the previous calendar year; on other days it does nothing,
-  so the 2025 cohort in a development copy stays as it is.
-- By hand with a year, for example `YearInReviewRollout.perform_async(2025)` in a development console
-  to try the whole rollout on the 2025 cohort of the development copy. A given year skips the date
-  window. A year that is not over yet raises `ArgumentError` and changes nothing: its cohort would be
-  generated again on every run, and releasing part of a year would keep the daily run from generating
-  the whole year in January.
+  to the end of February (UTC), and only on the previous calendar year; on other days it does nothing.
+- By hand with a year, for example `YearInReviewRollout.perform_async(2025)` in a development console.
+  A given year skips the date window. A year that is not over yet raises `ArgumentError` and changes
+  nothing: its cohort would be generated again on every run, and releasing part of a year would keep
+  the daily run from generating the whole year in January.
+
+A run by hand follows the table below like any other run, so it only generates a year whose cohort is
+missing or was generated during the year. The 2025 cohort of the development copy covers the whole year
+and has no pending members (it was generated before the tracking existed), so
+`YearInReviewRollout.perform_async(2025)` alone releases it at once without generating anything. To try
+the generation, tracking and release on it, first move its cutoff into the year in a development
+console, which keeps its id and its members' share settings:
+
+```ruby
+YearInReviewCohort.find_by(year: 2025).update!(cutoff_on: Date.new(2025, 12, 31))
+YearInReviewRollout.perform_async(2025)
+```
+
+Nothing in the app takes a release back. To put the development copy back to an unreleased 2025 cohort
+afterwards, run `YearInReviewCohort.find_by(year: 2025).update!(released_at: nil)` in the same console.
 
 Each run does one of these with the year's cohort:
 
@@ -522,7 +535,9 @@ Each run does one of these with the year's cohort:
 | Released                                                | Nothing                                                    |
 
 Both releases go through the private `release` method (`YearInReviewCohort#release!`), the one place
-where steps that follow a release are added.
+where steps that follow a release are added. `release!` sets `released_at` only while it is `NULL` and
+returns whether it did, so when two runs overlap only one of them releases the year, reports pending
+members and runs those steps.
 
 While the cohort is not released after a run, the run schedules the next check of the same year in 15
 minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when the daily run started it), so the
