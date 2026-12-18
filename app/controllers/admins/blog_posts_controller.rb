@@ -40,9 +40,11 @@ class Admins::BlogPostsController < Admins::BaseController
 
   def publish
     @blog_post = BlogPost.find(params[:id])
-    @blog_post.touch(:published_at)
-    AfterBlogPostPublished.perform_async(@blog_post.id)
-    flash[:notice] = "Blog post successfully published"
+    if PublishBlogPost.new(@blog_post).perform
+      flash[:notice] = "Blog post successfully published"
+    else
+      flash[:alert] = "Blog post was already published"
+    end
     redirect_to admins_blog_posts_path
   end
 

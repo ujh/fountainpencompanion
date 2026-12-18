@@ -151,6 +151,17 @@ describe Admins::BlogPostsController do
           AfterBlogPostPublished.jobs.size
         }.by(1)
       end
+
+      it "leaves a published post alone" do
+        blog_post.update!(published_at: 2.days.ago.round)
+
+        expect do put "/admins/blog_posts/#{blog_post.id}/publish" end.not_to change {
+          blog_post.reload.published_at
+        }
+        expect(AfterBlogPostPublished.jobs).to be_empty
+        expect(response).to redirect_to(admins_blog_posts_path)
+        expect(flash[:alert]).to eq("Blog post was already published")
+      end
     end
   end
 end
