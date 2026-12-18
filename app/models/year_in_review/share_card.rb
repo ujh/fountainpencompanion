@@ -64,7 +64,7 @@ class YearInReview::ShareCard
     when "writing_days"
       redact_pairing(values)
     when "top_brand"
-      values if public_ink?(values)
+      values if public_brand?(values)
     when "still_with_you"
       values if values["item"] == "ink" && public_ink?(values)
     when "palette"
@@ -103,6 +103,13 @@ class YearInReview::ShareCard
     reference.is_a?(Hash) && public_ink_ids.include?(reference["collected_ink_id"])
   end
 
+  def public_brand?(values)
+    return public_ink?(values) unless values.key?("collected_ink_ids")
+
+    ids = values["collected_ink_ids"]
+    ids.is_a?(Array) && ids.any? && public_ink?(values) && ids.all? { public_ink_ids.include?(_1) }
+  end
+
   def public_ink_ids
     @public_ink_ids ||=
       begin
@@ -119,7 +126,11 @@ class YearInReview::ShareCard
   def ink_ids(value)
     case value
     when Hash
-      [value["collected_ink_id"], *value.except("collected_ink_id").values.flat_map { ink_ids(_1) }]
+      [
+        value["collected_ink_id"],
+        *Array(value["collected_ink_ids"]),
+        *value.except("collected_ink_id", "collected_ink_ids").values.flat_map { ink_ids(_1) }
+      ]
     when Array
       value.flat_map { |entry| ink_ids(entry) }
     else

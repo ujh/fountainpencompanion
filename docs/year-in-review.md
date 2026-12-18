@@ -340,7 +340,7 @@ reference is `{name, collected_pen_id}` with the brand and model the member ente
 | `added`               | collection    | an item added; existing members             | Same keys, for the items added in the year (worded "added to FPC"); never ranked                         |
 | `catalogued_so_far`   | collection    | an item added; new members                  | Replaces `collection` and `added`, with the values of `added`                                            |
 | `palette`             | collection    | an ink in the collection with a colour      | `swatches`: up to 48 `{hex, collected_ink_id}`, one per colour, sorted by family, hue and lightness, sampled evenly when there are more; `families`: the top three `{family, share}` of the coloured inks; `family_count`; `coloured_inks`. Colours are never averaged |
-| `top_brand`           | collection    | 3 inks of one brand                         | `brand` (brand cluster name, else the most used brand name), `inks`, `total_inks`, `brands`, `collected_ink_id` |
+| `top_brand`           | collection    | 3 inks of one brand                         | `brand` (brand cluster name, else the most used brand name), `inks`, `total_inks`, `brands`, `collected_ink_id` (the brand's ink with the lowest id); `share_data` also has `collected_ink_ids`, the sorted ids of every ink counted in `inks` |
 | `inks_in_community`   | collection    | a public clustered ink in the collection    | `most_shared` and `rarest` (only with two or more inks): ink references with `owners`, the non-spam members with a public ink of the macro cluster added before the cutoff |
 | `pens`                | collection    | a pen in the collection                     | `pens`, `brands`, `nib_mix`                                                                              |
 | `nib_mix`             | collection    | a pen with a known nib; members with pens but no inks | `nib_mix`, which then leaves the `pens` card                                                   |
@@ -374,7 +374,7 @@ value, or `welcome` when the member has fewer than four content cards (every car
 - every named or coloured value comes from public inks (`private = false`) only, and keeps its
   `collected_ink_id` so the page can drop it if the ink is private or gone by then: the favourite ink,
   the top pairing (a public pairing is looked up when the top one has a private ink), the palette, the
-  top brand, the inks in the community, the oldest item (an ink), the first inks on FPC (counts include
+  top brand (which also keeps the ids of every ink it counted), the inks in the community, the oldest item (an ink), the first inks on FPC (counts include
   private ones) and the milestone ink (left out when private; the count stays);
 - counts include private inks;
 - pens are named only in `favourite_pen`, so the share card can hide the pen in one place: the pen
@@ -661,10 +661,20 @@ Companion" with the first two headline numbers; it never names an ink.
 - `sections`: the cards of `share_data`, with every named or coloured ink field checked again. All ink
   ids in the cards are looked up with one query (`CollectedInk.where(id:, user_id:, private: false)`),
   and a field whose ink is private now, deleted or not the member's is dropped with its name, brand and
-  colour: the favourite ink, the top pairing (the writing days stay), palette swatches, the top brand
-  card, the most shared and rarest inks, the oldest item, the milestone ink (the count stays) and the
-  first-on-FPC examples (the count stays). A card left without values is dropped. A reference without an
-  ink id counts as not public.
+  colour: the favourite ink, the top pairing (the writing days stay), palette swatches, the most shared
+  and rarest inks, the oldest item, the milestone ink (the count stays) and the first-on-FPC examples
+  (the count stays). A card left without values is dropped. A reference without an ink id counts as not
+  public.
+- the top brand card is dropped as a whole unless every ink in its `collected_ink_ids` is still public
+  and the member's, because its brand name and counts (`inks`, `total_inks`, `brands`) were computed
+  from those inks: with one of them private, the card would still name the brand and count it. The ids
+  go into the same query as every other ink id. A recap generated before `collected_ink_ids` was stored
+  keeps the card while its representative `collected_ink_id` is public.
+- other aggregates are frozen when the recap is generated and not checked again: the palette's
+  `families`, `family_count` and `coloured_inks`, which count the public inks with a colour at that
+  time, and the collection and activity counts, which include private inks anyway. An ink made private
+  later can still be part of a colour family's share; that tells nothing about which ink it was, so the
+  swatches, the only per-ink colour values, are what is checked.
 - pens are named only in `favourite_pen`, and only while `share_options["pen"]` is on; pen fields in
   other cards (`favourites` `pen`, the top pairing's `pen`, a pen as the oldest item,
   `pens_in_community`) are dropped even if stored. A pen deleted after the build keeps its stored name
@@ -681,7 +691,8 @@ the app answers, `fpc.ink` included) renders the share card with the private pag
 speaks to the member ("Your collection", "You added 9 reviews… Thank you!"), while the share card
 describes the year without addressing whoever reads it ("The collection", "Added 9 reviews…"). The
 preview in the share step uses the same wording. The page heading is "<year> in ink". It is a 404 when the token is unknown or no longer
-published, when the owner is marked as spam, and before the year's release (admins can see it, with
+published, when the owner is marked as spam or as a bot or has asked for their account to be deleted
+(the members the population leaves out), and before the year's release (admins can see it, with
 the "Not released yet" notice). The page has `<meta name="robots" content="noindex">` and an
 `X-Robots-Tag: noindex` header, and link preview tags through `year_in_reviews/_meta`: the title names
 the member only when they chose to, the description has up to three headline numbers (days with ink,

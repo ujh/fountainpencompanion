@@ -515,14 +515,26 @@ describe "Year in Review sharing" do
         expect(response).to have_http_status(:not_found)
       end
 
-      it "when the owner is marked as spam" do
-        recap = published_recap.reload
-        user.update!(spam: true)
+      {
+        "marked as spam" => {
+          spam: true
+        },
+        "marked as a bot" => {
+          bot: true
+        },
+        "waiting for their account to be deleted" => {
+          deletion_requested_at: Time.current
+        }
+      }.each do |what, attributes|
+        it "when the owner is #{what}" do
+          recap = published_recap.reload
+          user.update_columns(attributes)
 
-        get "/y/#{recap.share_token}"
-        expect(response).to have_http_status(:not_found)
-        get "/y/#{recap.share_token}.svg"
-        expect(response).to have_http_status(:not_found)
+          get "/y/#{recap.share_token}"
+          expect(response).to have_http_status(:not_found)
+          get "/y/#{recap.share_token}.svg"
+          expect(response).to have_http_status(:not_found)
+        end
       end
 
       it "before the year is released, except for admins" do
@@ -685,6 +697,36 @@ describe "Year in Review sharing" do
         end
         get "/y/#{recap.share_token}"
         expect(meta("og:description")).to include("3 fills")
+      end
+    end
+
+    describe "the top brand" do
+      def brand_inks
+        oldest =
+          add_ink(user, at: Time.utc(2018, 1, 1), brand_name: "Otherbrand", ink_name: "Oldest")
+        fill(user, ink: oldest, on: Date.new(2026, 3, 1))
+        Array.new(4) { |n| old_ink(user, brand_name: "Zqbrand", ink_name: "Plain #{n}") }
+      end
+
+      it "names the brand and its counts while every ink of the brand is public" do
+        brand_inks
+        recap = build_and_publish
+
+        expect(bodies(recap)["html"]).to include("zqbrand")
+        get "/y/#{recap.share_token}"
+        expect(page_text).to include("4 of 5 inks")
+      end
+
+      it "drops the brand from the share page and images once one of its inks is private" do
+        inks = brand_inks
+        recap = build_and_publish
+        inks.last.update!(private: true)
+
+        bodies(recap).each do |format, body|
+          expect(body).not_to include("zqbrand"), "#{format} still names the brand"
+        end
+        get "/y/#{recap.share_token}"
+        expect(page_text).not_to include("4 of 5 inks")
       end
     end
 
