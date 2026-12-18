@@ -113,6 +113,81 @@ describe YearInReview do
     end
   end
 
+  describe "stored share images" do
+    def image(token, size)
+      {
+        "key" => "year-in-review/2026/share/#{token}-#{size}-0123456789abcdef.png",
+        "url" => "https://cdn.example.com/#{token}-#{size}.png"
+      }
+    end
+
+    it "are the images stored for the current link" do
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => image("Tok3n", "landscape"),
+            "story" => image("Tok3n", "story")
+          }
+        )
+
+      expect(recap.share_image("landscape")).to eq(image("Tok3n", "landscape"))
+      expect(recap.share_image("story")).to eq(image("Tok3n", "story"))
+      expect(recap).to be_share_images_ready
+    end
+
+    it "are not ready while a size is missing" do
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => image("Tok3n", "landscape")
+          }
+        )
+
+      expect(recap.share_image("story")).to be_nil
+      expect(recap).not_to be_share_images_ready
+    end
+
+    it "do not count when stored for an earlier link, or once sharing stopped" do
+      stored = { "landscape" => image("Old", "landscape"), "story" => image("Old", "story") }
+
+      expect(
+        build(:year_in_review, share_token: "Tok3n", share_images: stored)
+      ).not_to be_share_images_ready
+      expect(
+        build(:year_in_review, share_token: nil, share_images: stored).share_image("landscape")
+      ).to be_nil
+    end
+
+    it "lists and deletes the stored files with their recaps" do
+      kept = create(:year_in_review, share_images: { "landscape" => image("Kept", "landscape") })
+      gone =
+        create(
+          :year_in_review,
+          share_images: {
+            "landscape" => image("Gone", "landscape"),
+            "story" => image("Gone", "story")
+          }
+        )
+      create(:year_in_review)
+
+      expect(described_class.share_image_keys).to contain_exactly(
+        *kept.share_images.values.pluck("key"),
+        *gone.share_images.values.pluck("key")
+      )
+
+      described_class.where(id: gone.id).delete_with_share_images
+
+      expect(described_class.exists?(gone.id)).to be(false)
+      expect(DeleteSpacesObjects.jobs.sole["args"].sole).to match_array(
+        gone.share_images.values.pluck("key")
+      )
+    end
+  end
+
   describe ".find_shared!" do
     it "finds a recap by its token, with its cohort and member" do
       recap = create(:year_in_review, share_token: "abc")

@@ -606,6 +606,20 @@ describe "Year in Review" do
       expect(meta("og:title")).to eq("Year in Review 2025 on Fountain Pen Companion")
       expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
     end
+
+    it "previews both pages with the year's stored community card once there is one" do
+      cohort.update!(
+        community_image_url: "https://cdn.example.com/year-in-review/2025/community-1.png"
+      )
+      sign_in(user)
+
+      get "/year_in_review/2025"
+      expect(meta("og:image")).to eq("https://cdn.example.com/year-in-review/2025/community-1.png")
+
+      recap_for
+      get "/year_in_review/2025"
+      expect(meta("og:image")).to eq("https://cdn.example.com/year-in-review/2025/community-1.png")
+    end
   end
 
   describe "Features to try" do

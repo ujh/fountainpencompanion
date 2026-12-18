@@ -58,6 +58,11 @@ describe "Year in Review sharing" do
     end
   end
 
+  def store_images(recap)
+    RefreshYearInReviewShareImages.new.perform(recap.id)
+    recap.reload
+  end
+
   def document
     Nokogiri.HTML(response.body)
   end
@@ -286,7 +291,7 @@ describe "Year in Review sharing" do
       expect(document.at_css("input[name='share[pen]']")).to be_nil
     end
 
-    it "shows the link, the images, share links and a stop button once published" do
+    it "shows the link, share links and a stop button once published" do
       recap = published_recap.reload
       url = "http://www.example.com/y/#{recap.share_token}"
 
@@ -296,11 +301,10 @@ describe "Year in Review sharing" do
       expect(published.at_css("#year-in-review-share-url")["value"]).to eq(url)
       expect(published.at_css("[data-copy-target='year-in-review-share-url']")).to be_present
       links = published.css("[data-share='links'] a").to_h { |link| [link.text, link["href"]] }
+      expect(links.keys).to eq(
+        ["Open the share page", "Share on X", "Share on Bluesky", "Share on Reddit"]
+      )
       expect(links["Open the share page"]).to eq(url)
-      version = Rack::Utils.parse_query(URI(links["Image"]).query)["v"]
-      expect(version).to match(/\A\h{16}\z/)
-      expect(links["Image"]).to eq("/y/#{recap.share_token}.svg?v=#{version}")
-      expect(links["Story image"]).to eq("/y/#{recap.share_token}.svg?size=story&v=#{version}")
       text = "My 2025 in ink on Fountain Pen Companion: 123 days with ink and 45 fills"
       expect(links["Share on X"]).to eq(
         "https://twitter.com/intent/tweet?#{{ text:, url: }.to_query}"
@@ -312,69 +316,89 @@ describe "Year in Review sharing" do
         "https://www.reddit.com/submit?#{{ url:, title: text }.to_query}"
       )
       expect(published.at_css("#year-in-review-share-text").text).to eq("#{text} #{url}")
-      images = published.at_css("[data-share='images']")
-      expect(images["hidden"]).not_to be_nil
-      expect(images["data-share-text"]).to eq(text)
+      expect(
+        published.at_css("form[action='/year_in_review/2025/share'] input[name=_method]")["value"]
+      ).to eq("delete")
+      expect(document.at_css("button[name='share[published]']")).to be_nil
+    end
+
+    it "says the image is being prepared until both images are stored" do
+      published_recap
+
+      get "/year_in_review/2025"
+
+      published = document.at_css("[data-share='published']")
+      expect(published.at_css("[data-share='preparing']").text.squish).to eq(
+        "Your image is being prepared. Reload this page in a moment to download or share it."
+      )
+      expect(published.at_css("[data-share='images']")).to be_nil
+      expect(document.at_css("[data-share-image]")).to be_nil
+    end
+
+    it "offers the stored images for download and sharing once they are stored" do
+      stub_spaces
+      recap = store_images(published_recap.reload)
+      url = "http://www.example.com/y/#{recap.share_token}"
+
+      get "/year_in_review/2025"
+
+      expect(document.at_css("[data-share='preparing']")).to be_nil
+      images = document.at_css("[data-share='published'] [data-share='images']")
+      expect(images["hidden"]).to be_nil
+      expect(images["data-share-text"]).to eq(
+        "My 2025 in ink on Fountain Pen Companion: 123 days with ink and 45 fills"
+      )
       expect(images["data-share-url"]).to eq(url)
       expect(
         images
-          .css("button[data-share-image]")
-          .map do |button|
+          .css("[data-share-image]")
+          .map do |element|
             [
-              button.text,
-              button["data-share-image"],
-              button["data-src"],
-              button["data-width"],
-              button["data-height"],
-              button["data-filename"],
-              !button["hidden"].nil?
+              element.name,
+              element.text.squish,
+              element["data-share-image"],
+              element["href"] || element["data-src"],
+              element["download"] || element["data-filename"],
+              !element["hidden"].nil?
             ]
           end
       ).to eq(
         [
+          ["a", "Download image", "download", "/y/#{recap.share_token}.png", "fpc-2025.png", false],
+          ["button", "Share image", "share", "/y/#{recap.share_token}.png", "fpc-2025.png", true],
           [
-            "Download image",
-            "download",
-            "/y/#{recap.share_token}.svg?v=#{version}",
-            "1200",
-            "630",
-            "fpc-2025.png",
-            false
-          ],
-          [
-            "Share image",
-            "share",
-            "/y/#{recap.share_token}.svg?v=#{version}",
-            "1200",
-            "630",
-            "fpc-2025.png",
-            true
-          ],
-          [
+            "a",
             "Download story image",
             "download",
-            "/y/#{recap.share_token}.svg?size=story&v=#{version}",
-            "1080",
-            "1920",
+            "/y/#{recap.share_token}.png?size=story",
             "fpc-2025-story.png",
             false
           ],
           [
+            "button",
             "Share story image",
             "share",
-            "/y/#{recap.share_token}.svg?size=story&v=#{version}",
-            "1080",
-            "1920",
+            "/y/#{recap.share_token}.png?size=story",
             "fpc-2025-story.png",
             true
           ]
         ]
       )
       expect(images.at_css("[data-share-image-status][role=status]")).to be_present
-      expect(
-        published.at_css("form[action='/year_in_review/2025/share'] input[name=_method]")["value"]
-      ).to eq("delete")
-      expect(document.at_css("button[name='share[published]']")).to be_nil
+      expect(response.body).not_to include("cdn.digitaloceanspaces.com")
+    end
+
+    it "says the image is being prepared again after publishing anew, until the new images are stored" do
+      stub_spaces
+      recap = store_images(published_recap.reload)
+      delete "/year_in_review/2025/share"
+      patch "/year_in_review/2025/share", params: { share: { published: "1" } }
+      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story")
+
+      get "/year_in_review/2025"
+
+      expect(document.at_css("[data-share='preparing']")).to be_present
+      expect(document.at_css("[data-share='images']")).to be_nil
     end
 
     it "offers no images before publishing" do
@@ -386,41 +410,19 @@ describe "Year in Review sharing" do
       expect(document.at_css("[data-share-image]")).to be_nil
     end
 
-    it "points the images at a new address whenever what they show changes" do
-      published_recap
-      sources =
-        lambda do
-          get "/year_in_review/2025"
-          links =
-            document
-              .css("[data-share='links'] a")
-              .select { _1.text.match?(/\A(Story )?[Ii]mage\z/) }
-          [
-            *links.map { _1["href"] },
-            *document.css("[data-share-image]").map { _1["data-src"] }
-          ].uniq
-        end
-      versions = [sources.call, sources.call]
+    it "renders the images again whenever what they show changes" do
+      recap = published_recap
+      Sidekiq::Worker.clear_all
+      jobs = -> { RefreshYearInReviewShareImages.jobs.map { _1["args"] }.uniq }
 
       user.update!(name: "Hidden Name")
-      versions << sources.call
       patch "/year_in_review/2025/share", params: { share: { name: "1" } }
-      versions << sources.call
-      user.update!(name: "Ink Friend")
-      versions << sources.call
       patch "/year_in_review/2025/share", params: { share: { pen: "0" } }
-      versions << sources.call
       put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
-      versions << sources.call
       ink.update!(private: true)
-      versions << sources.call
 
-      expect(versions.map(&:size).uniq).to eq([2])
-      expect(versions.uniq.size).to eq(6)
-      expect(versions[1]).to eq(versions[0])
-      expect(versions[2]).to eq(versions[0])
-      get versions.last.first
-      expect(svg_text).not_to include("Shared Blue")
+      expect(RefreshYearInReviewShareImages.jobs.size).to eq(5)
+      expect(jobs.call).to eq([[recap.id]])
     end
   end
 
@@ -748,6 +750,172 @@ describe "Year in Review sharing" do
         expect(response.body).not_to include("<Lamy>", "<Jerry>")
         expect(svg_text).to include("<Lamy> & \"Safari\" 'x'", "by Tom & <Jerry>")
       end
+    end
+  end
+
+  describe "stored images" do
+    let!(:objects) { stub_spaces }
+
+    def png_size
+      require "vips"
+      Vips::Image.new_from_buffer(response.body, "").size
+    end
+
+    it "sends the stored landscape PNG for download, never from a shared cache" do
+      recap = store_images(published_recap.reload)
+
+      get "/y/#{recap.share_token}.png"
+
+      expect(response).to be_successful
+      expect(response.media_type).to eq("image/png")
+      expect(response.body.b).to eq(objects[recap.share_images["landscape"]["key"]].b)
+      expect(png_size).to eq([1200, 630])
+      expect(response.headers["Content-Disposition"]).to start_with("attachment")
+      expect(response.headers["Content-Disposition"]).to include('filename="fpc-2025.png"')
+      expect(response.headers["Cache-Control"]).to include("private", "no-store")
+      expect(response.headers["X-Robots-Tag"]).to eq("noindex")
+    end
+
+    it "sends the story PNG for the story size, and the landscape one for sizes it does not know" do
+      recap = store_images(published_recap.reload)
+
+      get "/y/#{recap.share_token}.png", params: { size: "story" }
+      expect(png_size).to eq([1080, 1920])
+      expect(response.headers["Content-Disposition"]).to include('filename="fpc-2025-story.png"')
+
+      get "/y/#{recap.share_token}.png", params: { size: "huge" }
+      expect(png_size).to eq([1200, 630])
+    end
+
+    describe "not found" do
+      it "while no image is stored yet" do
+        recap = published_recap.reload
+
+        get "/y/#{recap.share_token}.png"
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "for images stored under an earlier link" do
+        recap = store_images(published_recap.reload)
+        old_token = recap.share_token
+        recap.update_columns(share_token: "N3wTok3n")
+
+        get "/y/N3wTok3n.png"
+        expect(response).to have_http_status(:not_found)
+        get "/y/#{old_token}.png"
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "when the stored file is gone from the bucket" do
+        recap = store_images(published_recap.reload)
+        objects.clear
+
+        get "/y/#{recap.share_token}.png"
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "when the owner is marked as spam, before the images are deleted" do
+        recap = store_images(published_recap.reload)
+        user.update_columns(spam: true)
+
+        get "/y/#{recap.share_token}.png"
+
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it "before the year is released, except for admins" do
+        recap = store_images(published_recap.reload)
+        cohort.update!(released_at: nil)
+
+        get "/y/#{recap.share_token}.png"
+        expect(response).to have_http_status(:not_found)
+
+        sign_in(create(:user, :admin))
+        get "/y/#{recap.share_token}.png"
+        expect(response).to be_successful
+      end
+    end
+
+    it "previews the share page with the stored landscape image once it is stored" do
+      recap = published_recap.reload
+
+      get "/y/#{recap.share_token}"
+      expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
+
+      store_images(recap)
+      get "/y/#{recap.share_token}"
+      expect(meta("og:image")).to eq(
+        "https://fpc.nyc3.cdn.digitaloceanspaces.com/#{recap.share_images["landscape"]["key"]}"
+      )
+      expect(meta("og:image")).to match(
+        %r{/year-in-review/2025/share/#{recap.share_token}-landscape-\h{16}\.png\z}
+      )
+      expect(meta("og:image:width")).to eq("1200")
+      expect(meta("og:image:height")).to eq("630")
+    end
+
+    it "never puts the member's Gravatar address or email hash into the share page" do
+      gravatar = stub_gravatar
+      user.update!(email: "ink.fan@example.com")
+      recap = published_recap(share_options: { "pen" => true, "name" => true }).reload
+      store_images(recap)
+
+      get "/y/#{recap.share_token}"
+
+      expect(gravatar).to have_been_requested.once
+      expect(meta("og:image")).to start_with("https://fpc.nyc3.cdn.digitaloceanspaces.com/")
+      expect(response.body).not_to include("gravatar", Digest::MD5.hexdigest("ink.fan@example.com"))
+    end
+
+    it "fetches no Gravatar while the member keeps their name off" do
+      gravatar = stub_gravatar
+      recap = published_recap.reload
+      store_images(recap)
+
+      expect(gravatar).not_to have_been_requested
+    end
+
+    it "replaces the images once an ink they show is made private, and deletes the old ones" do
+      recap = published_recap.reload
+      Sidekiq::Worker.drain_all
+      old_keys = recap.reload.share_images.values.map { _1["key"] }
+      get "/y/#{recap.share_token}.png"
+      old_png = response.body
+      rendered = []
+      allow(Vips::Image).to receive(:svgload_buffer).and_wrap_original do |original, svg|
+        rendered << svg
+        original.call(svg)
+      end
+
+      ink.update!(private: true)
+      Sidekiq::Worker.drain_all
+
+      expect(rendered.size).to eq(2)
+      expect(rendered).to all(satisfy { |svg| !svg.include?("Shared Blue") })
+      expect(objects.keys & old_keys).to be_empty
+      expect(objects.keys).to match_array(recap.reload.share_images.values.map { _1["key"] })
+      get "/y/#{recap.share_token}.png"
+      expect(response.body).not_to eq(old_png)
+    end
+
+    it "deletes the images and clears their addresses when the member stops sharing" do
+      recap = published_recap.reload
+      Sidekiq::Worker.drain_all
+      expect(objects.size).to eq(2)
+      token = recap.share_token
+      sign_in(user)
+
+      delete "/year_in_review/2025/share"
+      Sidekiq::Worker.drain_all
+
+      expect(objects).to be_empty
+      expect(recap.reload.share_images).to eq({})
+      get "/y/#{token}"
+      expect(response).to have_http_status(:not_found)
+      get "/y/#{token}.png"
+      expect(response).to have_http_status(:not_found)
     end
   end
 

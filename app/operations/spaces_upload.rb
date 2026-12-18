@@ -8,7 +8,7 @@ class SpacesUpload
   class MissingCredentials < StandardError
   end
 
-  def self.default_client(env = ENV)
+  def self.default_client(env = ENV, options = {})
     require "aws-sdk-s3"
 
     key = env["DO_SPACES_KEY"]
@@ -24,7 +24,8 @@ class SpacesUpload
       force_path_style: endpoint.present?,
       credentials: Aws::Credentials.new(key, secret),
       request_checksum_calculation: "when_required",
-      response_checksum_validation: "when_required"
+      response_checksum_validation: "when_required",
+      **options
     )
   end
 

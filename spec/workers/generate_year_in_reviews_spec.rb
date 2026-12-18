@@ -87,12 +87,29 @@ describe GenerateYearInReviews do
       add_ink(kept)
       old_ink(gone)
       shared = create(:year_in_review, user: kept, cohort:, share_token: "kept-token")
-      stale = create(:year_in_review, user: gone, cohort:, share_token: "stale-token")
+      stale =
+        create(
+          :year_in_review,
+          user: gone,
+          cohort:,
+          share_token: "stale-token",
+          share_images: {
+            "landscape" => {
+              "key" => "a.png",
+              "url" => "https://cdn/a.png"
+            },
+            "story" => {
+              "key" => "b.png",
+              "url" => "https://cdn/b.png"
+            }
+          }
+        )
       other_year = create(:year_in_review, user: gone)
 
       generate
 
       expect(YearInReview.exists?(stale.id)).to be(false)
+      expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")
       expect(shared.reload.share_token).to eq("kept-token")
       expect(YearInReview.exists?(other_year.id)).to be(true)
       expect(enqueued_args).to eq([[cohort.id, kept.id]])
@@ -130,6 +147,7 @@ describe GenerateYearInReviews do
     end
 
     it "keeps the cohort, its release and the members' share settings" do
+      objects = stub_spaces
       user = member
       add_ink(user)
       Sidekiq::Testing.inline! { generate }
@@ -165,6 +183,8 @@ describe GenerateYearInReviews do
       )
       cards = YearInReview.sole.data["sections"].values.flatten
       expect(cards.find { |card| card["type"] == "added" }["values"]).to include("pens" => 1)
+      expect(YearInReview.sole.share_images.keys).to contain_exactly("landscape", "story")
+      expect(objects.keys).to match_array(YearInReview.share_image_keys)
     end
   end
 end

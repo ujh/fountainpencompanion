@@ -121,4 +121,56 @@ describe YearInReview::UpdateShare do
       expect(recap.share_options).to eq("pen" => false, "name" => true)
     end
   end
+
+  describe "share images" do
+    def refreshed
+      RefreshYearInReviewShareImages.jobs.map { |job| job["args"] }
+    end
+
+    it "renders them when publishing, publishing again and when a choice changes" do
+      update(published: "1")
+      expect(refreshed).to eq([[recap.id]])
+
+      update(name: "1")
+      expect(refreshed.size).to eq(2)
+
+      update(published: "1", name: "1")
+      expect(refreshed.size).to eq(2)
+    end
+
+    it "deletes them when sharing stops, through the job that sees the recap unpublished" do
+      update(published: "1")
+      recap.update!(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          }
+        }
+      )
+      Sidekiq::Worker.clear_all
+
+      update(published: "0")
+
+      expect(refreshed).to eq([[recap.id]])
+    end
+
+    it "renders nothing for a recap that is not published and has no images" do
+      update(name: "1", pen: "0")
+      update(published: "0")
+
+      expect(refreshed).to be_empty
+    end
+
+    it "renders nothing when nothing was saved" do
+      other = create(:year_in_review)
+      described_class.new(other, published: "1").perform
+      Sidekiq::Worker.clear_all
+      allow(SecureRandom).to receive(:base58).and_return(other.reload.share_token)
+
+      described_class.new(recap, published: "1").perform
+
+      expect(refreshed).to be_empty
+    end
+  end
 end

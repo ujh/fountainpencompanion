@@ -16,6 +16,10 @@ class GenerateYearInReviewForUser
 
   def build(user, cohort)
     recap = YearInReview::Build.new(user:, cohort:).perform
-    YearInReview.where(user:, year: cohort.year).delete_all unless recap
+    if recap
+      RefreshYearInReviewShareImages.perform_async(recap.id) if recap.share_token
+    else
+      YearInReview.where(user:, year: cohort.year).delete_with_share_images
+    end
   end
 end

@@ -1,0 +1,79 @@
+require "rails_helper"
+
+describe YearInReview::ShareImage do
+  include YearInReviewRecapData
+
+  let(:user) { create(:user, name: "Ink Fan") }
+  let(:recap) do
+    create(
+      :year_in_review,
+      user:,
+      share_token: "Tok3n",
+      share_options: {
+        "pen" => true,
+        "name" => true
+      },
+      share_data: {
+        "sections" => {
+          "your_year" => [recap_card("fills", "fills" => 45, "inks" => 6)]
+        }
+      }
+    )
+  end
+  let(:share) { YearInReview::ShareCard.new(recap) }
+  let(:avatar) { "data:image/png;base64,#{Base64.strict_encode64(SpacesHelpers::PNG_SIGNATURE)}" }
+
+  def svg(size, avatar: nil)
+    Nokogiri.XML(described_class.new(share, size:, avatar:).svg, &:strict)
+  end
+
+  it "renders the share card's template of each size" do
+    expect(%w[width height].map { svg("landscape").root[_1] }).to eq(%w[1200 630])
+    expect(%w[width height].map { svg("story").root[_1] }).to eq(%w[1080 1920])
+    expect(svg("story").xpath("//text()").map(&:text).join(" ")).to include("by Ink Fan", "45")
+  end
+
+  %w[landscape story].each do |size|
+    it "puts the avatar in a circle next to the name (#{size})" do
+      image = svg(size, avatar:).at_css("image")
+
+      expect(image["href"]).to eq(avatar)
+      clip = svg(size, avatar:).at_css("clipPath##{image["clip-path"][/#(\w+)/, 1]} circle")
+      expect(clip["r"].to_i * 2).to eq(image["width"].to_i)
+      name = svg(size, avatar:).css("text").find { _1.text.start_with?("by ") }
+      expect(name["x"].to_i).to be > image["x"].to_i + image["width"].to_i
+    end
+
+    it "leaves the avatar out without the name (#{size})" do
+      recap.update!(share_options: { "pen" => true, "name" => false })
+
+      expect(svg(size, avatar:).at_css("image")).to be_nil
+    end
+  end
+
+  it "names the file by year, token, size and a digest of what it shows" do
+    image = described_class.new(share, size: "story")
+
+    expect(image.key).to eq(
+      "year-in-review/#{recap.year}/share/Tok3n-story-#{Digest::SHA256.hexdigest(image.svg).first(16)}.png"
+    )
+    expect(described_class.new(share, size: "story", avatar:).digest).not_to eq(image.digest)
+  end
+
+  it "renders a PNG of the image's size" do
+    require "vips"
+    png = described_class.new(share, size: "landscape", avatar:).png
+
+    expect(png).to start_with(SpacesHelpers::PNG_SIGNATURE)
+    expect(Vips::Image.new_from_buffer(png, "").size).to eq([1200, 630])
+  end
+
+  it "knows the sizes and the download file names" do
+    expect(described_class.size_for("story")).to eq("story")
+    expect(described_class.size_for("landscape")).to eq("landscape")
+    expect(described_class.size_for("huge")).to eq("landscape")
+    expect(described_class.size_for(nil)).to eq("landscape")
+    expect(described_class.filename(2026, "landscape")).to eq("fpc-2026.png")
+    expect(described_class.filename(2026, "story")).to eq("fpc-2026-story.png")
+  end
+end

@@ -16,8 +16,9 @@ The data layer of a yearly recap for members. What exists so far:
 - the public community page of the year and the pages' link preview tags;
 - the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
   bucket, and the blog post that announces the year;
-- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image, and
-  downloads or shares it as a PNG;
+- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image; a job
+  renders it as two PNGs (with the member's avatar when they show their name), stores them in the
+  bucket and renders them again whenever what they show changes; the member downloads or shares them;
 - a preference that hides a member's ranking badges.
 
 ## Tables
@@ -49,9 +50,11 @@ the cohort's year (validated).
 | `share_options`              | The member's share card choices, default `{"pen": true, "name": false}`; read with string keys |
 | `share_token`                | Token of the share link, unique, `NULL` while not published                |
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
+| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url"}, "story" => {...}}`; `{}` when none (Stored share images below) |
 
 `YearInReview.released` returns the recaps of released cohorts. Deleting an account deletes its recaps
-(`User has_many :year_in_reviews, dependent: :delete_all`); destroying a cohort deletes its recaps.
+(`User has_many :year_in_reviews, dependent: :delete_all`) and enqueues the deletion of their stored
+share images; destroying a cohort deletes its recaps (and leaves their images in the bucket).
 
 ## System activity
 
@@ -236,7 +239,7 @@ takes the same values.
 Turned off, the rankings are hidden when shown, not removed: the private page (and the admin preview of
 that member) leaves out the rankings section and says "Your rankings are hidden" with a link back to
 the account page, and `ShareCard#sections` drops the `rankings` section, so the share page, the
-preview and both images have no badges. The stored recap keeps its ranking cards, so turning the
+preview and both images have no badges (changing the choice renders the stored images again). The stored recap keeps its ranking cards, so turning the
 choice on again brings them back without a rebuild. Members who hid their badges stay in the
 histograms, which are built without looking at preferences. The rankings section of the private page links to
 the account page's checkbox (`/account#year-in-review-rankings`).
@@ -733,7 +736,15 @@ accept every checksum newer AWS SDKs add. With an endpoint override it addresses
 (`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
 `SpacesUpload::MissingCredentials`, in every environment. Like libvips, the AWS SDK (`aws-sdk-s3`,
 `require: false`) is loaded only when `SpacesUpload.default_client` builds a client, so the web
-processes do not load it; the same eager-load spec checks it.
+processes do not load it at boot; the same eager-load spec checks it. A web process loads it the first
+time it sends a stored share image (see Share page and images). `default_client(env, options)` passes
+further options to the client.
+
+`SpacesDelete.new(keys:).perform` deletes each object (`DeleteObject`, one request per key; deleting a
+missing object succeeds), and `SpacesDownload.new(key:).perform` reads one, or returns `nil` when it is
+gone. The download is made inside a web request, so its client gives up sooner (2 s to connect, 5 s to
+read, one retry). The `DeleteSpacesObjects` job (queue `low`, retried by Sidekiq) runs `SpacesDelete`
+for a list of keys; every deletion of share images goes through it.
 
 In development `docker-compose up` starts a local S3 server in its place: the `spaces` service runs
 SeaweedFS (`chrislusf/seaweedfs`, `weed mini`, telemetry off) with its data in the `spaces_data`
@@ -755,7 +766,13 @@ production defaults like on CI.
 
 The community card's key is `year-in-review/<year>/community-<digest>.png`, the digest being the first
 16 hex characters of the PNG's SHA-256, so a different image gets a different name and the long cache
-never shows an old one.
+never shows an old one. Share card images are stored under
+`year-in-review/<year>/share/<share token>-<size>-<digest>.png` (Stored share images below).
+
+The specs stub the bucket with `SpacesHelpers#stub_spaces` (`spec/support/spaces_upload.rb`): an
+in-memory bucket behind a stubbed `Aws::S3::Client` that `SpacesUpload.default_client` returns, which
+keeps what is put, answers gets and forgets what is deleted. `stub_gravatar` stubs the Gravatar
+request with WebMock.
 
 ## Announcement
 
@@ -825,11 +842,12 @@ Both pages set Open Graph and Twitter tags through `content_for :head` (`year_in
 ink of the year. The private page and the page without a recap share one generic description, with no
 member data.
 
-The share page has its own description (see Sharing).
+The share page has its own description and image (see Sharing).
 
-`og:image` of the community page is the year's community card once the announcement stored it
-(`community_image_url`, `year_in_review_community_og_image_url`). Before that, and on every other page,
-it is the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),
+`og:image` of the community page, the private page and the page without a recap is the year's
+community card once the announcement stored it (`community_image_url`,
+`year_in_review_community_og_image_url`). Before that, and on a share page without stored images, it is
+the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),
 so a new year needs no new image. The PNG is built from `community.svg` next to it (title, subtitle and a strip of generic colour
 swatches; no year, no data) with ImageMagick on macOS. ImageMagick's own SVG renderer finds no fonts by
 name, so the command passes the font file:
@@ -855,6 +873,10 @@ saved. `params` may hold:
 | `name`      | Show the member's name (`share_options["name"]`, off by default)                             |
 | `published` | True: publish, unless published already; false: stop sharing. Left out: no change            |
 
+When it saved a change to the token or the choices of a recap that is published or still has stored
+images, it enqueues `RefreshYearInReviewShareImages`, which renders the images for the new state or,
+once sharing stopped, deletes them (Stored share images below).
+
 Form values (`"1"`, `"0"`, `"true"`, `"false"`, blank) are cast to booleans and stored with string
 keys; other keys are ignored. Publishing sets `share_token` to `SecureRandom.base58(24)` and
 `published_at` to now; a recap that is already published keeps its token. Stopping clears both, so the
@@ -870,8 +892,8 @@ The share step at the end of the private page has the two choices (the pen choic
 has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
 page), a Publish button, and a preview rendered by the same partial and the same privacy check as the
 public page, so the preview is exactly what others see. Once published it shows the link with a copy
-button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), links to the
-page and both image sizes, plain share links to X (`twitter.com/intent/tweet`), Bluesky
+button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), a link to the
+page, the stored images (Downloading and sharing the images below), plain share links to X (`twitter.com/intent/tweet`), Bluesky
 (`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
 and anywhere else, and a "Stop sharing" button. The share text is "My <year> in ink on Fountain Pen
 Companion" with the first two headline numbers; it never names an ink.
@@ -921,11 +943,12 @@ the "Not released yet" notice). The page has `<meta name="robots" content="noind
 `X-Robots-Tag: noindex` header, and link preview tags through `year_in_reviews/_meta`: the title names
 the member only when they chose to, the description has up to three headline numbers (days with ink,
 fills, different inks, writing days, then collection and contribution counts; never an ink name), and
-`og:image` is the year's static image. It reads the recap with its cohort and member in one query and
+`og:image` is the stored landscape PNG of the current link (its CDN URL,
+`year_in_review_share_og_image_url`), or the static image while none is stored. It reads the recap with its cohort and member in one query and
 checks the inks with a second one.
 
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
-the landscape size). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
+the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
 `ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
 chosen, up to three or four headline numbers, the ranking badges, the favourite ink with its swatch,
 the favourite pen when chosen, and a strip of palette swatches. Text uses system font stacks (no web
@@ -933,33 +956,94 @@ fonts) and goes through ERB escaping; characters XML does not allow are removed 
 truncated (`SharedYearInReviewsHelper#year_in_review_svg_text`), and only six-digit hex colours are
 drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
 `Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
-where a browser kept a copy.
+where a browser kept a copy. The SVG route never has the avatar: only the stored PNGs do.
 
-### PNG export
+`GET /y/:token.png` (`?size=story` as above) sends the stored PNG of that size through the app: the
+controller reads it from the bucket with `SpacesDownload` and answers with `send_data` as an attachment
+named `fpc-<year>.png` or `fpc-<year>-story.png`, with `Cache-Control: private, no-store` and the same
+404 rules as the page. It is also a 404 while no image is stored for the current link
+(`YearInReview#share_image` accepts only a key with `/share/<current token>-`, so images of an earlier
+link never count) and when the file is gone from the bucket. Serving the bytes from the app's own
+origin is what lets `<a download>` name the file (browsers ignore it for other origins) and lets the
+share button `fetch` the file (the CSP's `connect-src` allows only the app's origin).
 
-The share step of a published card has "Download image", "Download story image" and, where the
-browser can share files, "Share image" and "Share story image" buttons
-(`app/javascript/src/year-in-review-share-image.js`, set up from `application.js`; no inline
-JavaScript, as the CSP allows scripts from the app's own origin and nonces only). The buttons sit in a
-`[data-share=images]` block rendered `hidden` and shown by the script, so without JavaScript the plain
-SVG links stay the only images. Each button carries the SVG's same-origin URL, its size and the file
-name (`fpc-<year>.png`, `fpc-<year>-story.png`) from `SharedYearInReviewsHelper#year_in_review_share_images`.
-The URL, like the share step's plain image links, has a `v` parameter
-(`year_in_review_share_version`): a digest of what the image shows (the share card's sections after
-redaction, the name and the pen). A changed choice, name or ranking preference, or an ink that was made
-private or deleted, changes it, so the image is not answered from the five-minute browser cache.
+### Stored share images
 
-The script loads the SVG into an `Image` (the CSP's `img-src` allows the app's origin), draws it on a
-canvas of the image's size (1200×630 or 1080×1920) and exports a PNG with `canvas.toBlob`. A download
-clicks a temporary `<a download>` with an object URL (a navigation, which `img-src` does not govern;
-`blob:` URLs are never shown as images) and frees the URL ten seconds later. Sharing hands
-`navigator.share` a `File` built from the blob with the share text and link; it never `fetch`es a
-`data:` URL (`connect-src` would block it). The share buttons show only when `navigator.canShare`
-accepts a PNG file. Browsers allow `navigator.share` only right after a click, so with sharing
-available both PNGs are rendered when the page loads and the click shares at once. If the browser
-turns the actual file down, the image is downloaded instead; a cancelled share sheet says nothing, and
-other failures show a message under the buttons. Each PNG is rendered once per page view; a failed
-render is retried on the next click.
+The share card images are rendered on the server and stored in the bucket, never in a web request.
+`RefreshYearInReviewShareImages.perform_async(recap_id)` (queue `low`) runs
+`YearInReview::StoreShareImages.new(recap).perform`, which renders from the recap's current state, so
+duplicate jobs are harmless:
 
-The images use system fonts only, so a PNG looks like the SVG does in that browser.
+- For a recap that is published and whose owner is listed (`YearInReview#publicly_shared?`: not spam,
+  not a bot, no deletion request; the release does not matter), it renders both sizes with
+  `YearInReview::ShareImage`: the share SVG templates through `ApplicationController.render`, from
+  `YearInReview::ShareCard`, so every rule of What a share card shows applies, then libvips turns each
+  SVG into a PNG (`png` requires `vips` itself, like the community card). The key is
+  `year-in-review/<year>/share/<share token>-<size>-<digest>.png`, the digest being the first 16 hex
+  characters of the SHA-256 of the SVG. A size whose key equals the stored one is neither rasterised
+  nor uploaded again; the others are uploaded with `SpacesUpload`.
+- For any other recap (sharing stopped, owner marked as spam or a bot, deletion requested), the result
+  is no images.
 
+It then stores the result in `share_images` with one `UPDATE` that applies only while `share_images`
+still holds what it read and, when it rendered, the token is still the one it rendered for. If that
+holds, it enqueues `DeleteSpacesObjects` for the stored files that are no longer used, so the old files
+are deleted only after the new ones are stored. If the recap changed meanwhile, it leaves what is
+stored, deletes the files it uploaded that are not stored now, and the job enqueues itself again to
+render from the newer state.
+
+#### The avatar
+
+When the member shows their name and has one (`ShareCard#avatar?`: the name choice is on and the
+member is not Anonymous), `YearInReview::ShareAvatar` fetches their Gravatar on the server
+(`User#profile_image_url(size: 160)`, `d=identicon`, which `AccountsHelper#profile_image_url` uses too),
+waiting at most 2 s to connect and 3 s to read, and reading at most 200 KB. It keeps only PNG or JPEG
+bytes (by their signature, not by the address or the content type) and returns them as a
+`data:image/png;base64,...` (or `image/jpeg`) URI, which the templates draw in a circle left of
+"by <name>". librsvg draws `data:` images and does not load other addresses. A failed, slow, oversized
+or non-image answer gives `nil`, and the card is drawn without the avatar. The Gravatar address and the
+email hash never reach any output: only the image's pixels end up in the PNG, and the page, the SVG
+route and `og:image` never have them.
+
+#### When the images are rendered again
+
+| Change | Where | What runs |
+| ------ | ----- | --------- |
+| Publishing, publishing again (a new token, so new files), changing the pen or name choice | `UpdateShare` | `RefreshYearInReviewShareImages` |
+| Stopping sharing | `UpdateShare` | `RefreshYearInReviewShareImages`, which deletes the files and clears `share_images` |
+| The member's name, email (the avatar), spam or bot flag, deletion request, or ranking choice changes | `User` `after_update_commit` | `RefreshYearInReviewShareImages` for each published recap of the member (one query) |
+| An ink is made private or public, or deleted | `CollectedInk` `after_commit` | `RefreshYearInReviewShareImages` for each published recap of the member whose `share_data` refers to the ink (`ShareCard.ink_ids`, one query on the member's recaps) |
+| A recap is built again | `GenerateYearInReviewForUser` | `RefreshYearInReviewShareImages` when the recap is published |
+| A recap is deleted by the generation (member no longer eligible) | `GenerateYearInReviews`, `GenerateYearInReviewForUser` | `DeleteSpacesObjects` for its files (`YearInReview.delete_with_share_images`) |
+| The account is deleted | `User` `before_destroy` and `after_destroy_commit` | `DeleteSpacesObjects` for the files of every recap of the member |
+
+Renaming an ink, changing its brand or colour, or archiving it renders nothing: the share card shows
+the name, brand and colour frozen in `share_data` when the recap was built, so its images would not
+change.
+
+Until the job ran, the share step, the share page's `og:image` and the PNG download keep the images of
+the previous state (a few seconds with Sidekiq running).
+
+A deleted file may still be served from the CDN's cache until its TTL expires, and browsers that
+loaded it may keep their copy for the one-year `max-age` the upload sets. The names cannot be guessed (they hold the
+24-character share token and a digest), and nothing links to them once they are replaced or deleted,
+but someone who saved a link to the file may still open it while the CDN keeps it.
+
+### Downloading and sharing the images
+
+While both stored images of the current link are there (`YearInReview#share_images_ready?`), the
+share step of a published card shows a "Download image" and a "Download story image" link to
+`/y/:token.png` and `/y/:token.png?size=story` with a `download` attribute (`fpc-<year>.png`,
+`fpc-<year>-story.png`; `SharedYearInReviewsHelper#year_in_review_share_images`). They are plain links,
+so downloading needs no JavaScript. Until then it says "Your image is being prepared. Reload this page
+in a moment to download or share it." instead, which is also what it says right after publishing again.
+
+Where the browser can share files, `app/javascript/src/year-in-review-share-image.js` (set up from
+`application.js`; no inline JavaScript, as the CSP allows scripts from the app's own origin and nonces
+only) shows a "Share image" and a "Share story image" button next to them. Browsers allow
+`navigator.share` only right after a click, so the script `fetch`es both PNGs from the same-origin
+route when the page loads, and a click hands `navigator.share` a `File` built from the PNG with the
+share text and link. The buttons show only when `navigator.canShare` accepts a PNG file. If the
+browser turns the actual file down, the image is downloaded through a temporary `<a download>` to the
+same route instead; a cancelled share sheet says nothing, and other failures (also a PNG that did not
+load, which is fetched again on the next click) show a message under the buttons.

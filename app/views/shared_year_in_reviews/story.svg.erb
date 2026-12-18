@@ -5,6 +5,7 @@
   pen = @share.favourite_pen
   rankings = year_in_review_share_rankings(@share).first(3)
   swatches = year_in_review_share_swatches(@share, 32)
+  avatar = @avatar if @share.avatar?
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" role="img">
   <title><%= year_in_review_svg_text(year_in_review_share_title(@share), 120) %></title>
@@ -16,8 +17,13 @@
     <text x="72" y="180" font-size="36" fill="#6b5f4f">FOUNTAIN PEN COMPANION</text>
     <text x="72" y="320" font-family="Georgia, 'Times New Roman', serif" font-size="140" font-weight="700"><%= @share.year %></text>
     <text x="72" y="430" font-family="Georgia, 'Times New Roman', serif" font-size="110" font-weight="700">in ink</text>
+<% if avatar -%>
+    <clipPath id="avatar"><circle cx="108" cy="496" r="36"/></clipPath>
+    <circle cx="108" cy="496" r="37" fill="#e8e1d4"/>
+    <image x="72" y="460" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
+<% end -%>
 <% if @share.name -%>
-    <text x="72" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
+    <text x="<%= avatar ? 164 : 72 %>" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
 <% end -%>
 <% stats.each_with_index do |(count, label), index| -%>
     <text x="72" y="<%= 800 + index * 150 %>" font-family="Georgia, 'Times New Roman', serif" font-size="96" font-weight="700"><%= count %></text>
