@@ -1,0 +1,29 @@
+- weekly = { "fills" => ["Fill day", "Most pens were filled on a %s."], "usage" => ["Writing day", "Most writing days were logged on a %s."] }.filter_map { |key, (title, sentence)| [key, title, sentence, rhythm[key].to_h] if rhythm[key].to_h["busiest"] }
+- first_of_month = rhythm["first_of_month"].to_h
+- if weekly.any? || first_of_month["share"]
+  section class="fpc-yir__section" id="year-in-review-rhythm" data-section="rhythm"
+    h2 class="fpc-yir__section-title" Rhythm
+    div class="fpc-yir__cards"
+      - weekly.each do |key, title, sentence, week|
+        article class="card fpc-yir-card" data-card="rhythm_#{key}"
+          div class="card-body"
+            h3 class="fpc-yir-card__title"= title
+            p= format(sentence, week["busiest"])
+            - days = year_in_review_weekday_bars(week["shares"])
+            - if days.any?
+              - highest = [days.map { |_, share| share.to_f }.max, Float::EPSILON].max
+              ul class="fpc-yir-bars"
+                - days.each do |day, share|
+                  li class="fpc-yir-bars__row"
+                    span class="fpc-yir-bars__label"= day
+                    span class="fpc-yir-bars__track"
+                      span class="fpc-yir-bars__bar" style="width: #{(share.to_f * 100 / highest).round}%"
+                    span class="fpc-yir-bars__count"= year_in_review_percent(share)
+      - if first_of_month["share"]
+        article class="card fpc-yir-card" data-card="first_of_month"
+          div class="card-body"
+            h3 class="fpc-yir-card__title" Ink-up day
+            div class="fpc-yir-stat"
+              span class="fpc-yir-stat__number"= year_in_review_percent(first_of_month["share"])
+              span class="fpc-yir-stat__label" of fills on the 1st of a month
+            p class="fpc-yir-card__aside mb-0" An average day of the month gets about 3.3%.

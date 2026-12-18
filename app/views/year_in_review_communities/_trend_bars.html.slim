@@ -1,0 +1,10 @@
+div class="fpc-yir-trend__bars#{" fpc-yir-trend__bars--compact" if local_assigns[:compact]}" role="img" aria-label=label
+  - bars.each do |bar|
+    div class="fpc-yir-trend__year" data-year=bar[:year]
+      div class="fpc-yir-trend__track"
+        - if bar[:height]
+          div class="fpc-yir-trend__bar" style="height: #{bar[:height]}%;#{" #{local_assigns[:style]}" if local_assigns[:style]}"
+        - else
+          div class="fpc-yir-trend__gap" title="#{bar[:year]}: no data"
+      - unless local_assigns[:compact]
+        span class="fpc-yir-trend__label" aria-hidden="true"= bar[:year].to_s.last(2).prepend("'")

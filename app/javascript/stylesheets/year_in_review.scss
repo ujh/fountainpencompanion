@@ -195,3 +195,122 @@
     cursor: pointer;
   }
 }
+
+.fpc-yir__community-link {
+  margin-bottom: 0;
+}
+
+.fpc-yir-hero__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: b.$spacer * 2;
+
+  .fpc-yir-stat__number {
+    font-size: 3rem;
+  }
+}
+
+.fpc-yir-list {
+  padding-left: 1.6em;
+  margin-bottom: b.$spacer * 0.75;
+
+  li {
+    margin-bottom: b.$spacer * 0.25;
+  }
+
+  &__aside {
+    color: var(--fpc-muted-text-color);
+    font-size: b.$font-size-sm;
+  }
+}
+
+.fpc-yir-ink-of-the-year__swatch {
+  height: 120px;
+  aspect-ratio: auto;
+  margin-bottom: b.$spacer;
+}
+
+.fpc-yir-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: b.$spacer;
+
+  &__swatch {
+    display: block;
+    width: 40px;
+    height: 40px;
+    border-radius: b.$border-radius-sm;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  }
+
+  &--small &__swatch {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.fpc-yir-trend {
+  &__bars {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+    margin-bottom: b.$spacer * 0.5;
+
+    &--compact {
+      margin-bottom: 2px;
+    }
+  }
+
+  &__year {
+    display: flex;
+    flex-direction: column;
+    text-align: center;
+  }
+
+  &__track {
+    display: flex;
+    align-items: flex-end;
+    height: 60px;
+  }
+
+  &__bars--compact &__track {
+    height: 20px;
+  }
+
+  &__bar {
+    width: 100%;
+    background: b.$primary;
+    border-radius: 2px 2px 0 0;
+  }
+
+  &__gap {
+    width: 100%;
+    height: 100%;
+    border: 1px dashed var(--fpc-muted-text-color);
+    border-radius: 2px;
+    opacity: 0.4;
+  }
+
+  &__label {
+    font-size: b.$font-size-sm;
+    color: var(--fpc-muted-text-color);
+    text-align: center;
+  }
+
+  &__family {
+    display: grid;
+    grid-template-columns: 4.5em 1fr;
+    align-items: end;
+    gap: b.$spacer * 0.5;
+  }
+
+  &__family-name {
+    font-size: b.$font-size-sm;
+  }
+
+  &__axis {
+    margin-bottom: b.$spacer * 0.5;
+  }
+}

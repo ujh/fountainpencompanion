@@ -94,12 +94,27 @@ describe "Year in Review" do
       expect(page_text).to include("Only you can see this page.")
     end
 
-    it "sends logged out visitors of a released year to the sign in page" do
+    it "sends logged out visitors of a released year to the community page" do
       cohort.update!(released_at: Time.current)
 
       get "/year_in_review/2025"
 
-      expect(response).to redirect_to(new_user_session_path)
+      expect(response).to redirect_to("/year_in_review/2025/community")
+    end
+
+    it "brings a member back to their recap when they log in after the redirect" do
+      cohort.update!(released_at: Time.current)
+      member = create(:user, password: "a-long-password")
+      recap_for(member)
+
+      get "/year_in_review/2025"
+      follow_redirect!
+      post "/users/sign_in", params: { user: { email: member.email, password: "a-long-password" } }
+      follow_redirect!
+
+      expect(response).to be_successful
+      expect(request.path).to eq("/year_in_review/2025")
+      expect(page_text).to include("Only you can see this page.")
     end
 
     it "returns not found for a year without a cohort, also for admins" do
@@ -126,6 +141,30 @@ describe "Year in Review" do
       )
       expect(page_text).not_to include("Features to try")
       expect(response.body).not_to include("data-card")
+    end
+
+    it "links to the community page" do
+      cohort
+      sign_in(user)
+
+      get "/year_in_review/2025"
+
+      link = Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")
+      expect([link.text, link["href"]]).to eq(
+        ["See the community's 2025", "/year_in_review/2025/community"]
+      )
+    end
+
+    it "shows the community link when the community has no numbers" do
+      cohort.update!(community: {})
+      sign_in(user)
+
+      get "/year_in_review/2025"
+
+      expect(page_text).not_to include("members were busy")
+      expect(Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")["href"]).to eq(
+        "/year_in_review/2025/community"
+      )
     end
 
     it "never shows another member's recap or the member's recap of another year" do
@@ -474,6 +513,53 @@ describe "Year in Review" do
       )
       types.each { |type| expect(cards(type)).to be_present, "#{type} is missing" }
       expect(page_text).to include("Built Brand Built Ink", "Built Pen")
+    end
+  end
+
+  describe "community link and meta tags" do
+    def meta(property)
+      Nokogiri
+        .HTML(response.body)
+        .at_css("meta[property='#{property}'], meta[name='#{property}']")
+        &.[]("content")
+    end
+
+    it "links the recap to the community page" do
+      recap_for
+      sign_in(user)
+
+      get "/year_in_review/2025"
+
+      link = Nokogiri.HTML(response.body).at_css("[data-link='community'] a")
+      expect([link.text, link["href"]]).to eq(
+        ["See the community's 2025", "/year_in_review/2025/community"]
+      )
+    end
+
+    it "describes the private page without personal data" do
+      user.update!(name: "Private Person")
+      recap_for
+      sign_in(user)
+
+      get "/year_in_review/2025"
+
+      head = Nokogiri.HTML(response.body).at_css("head").to_html
+      expect(meta("og:title")).to eq("Year in Review 2025 on Fountain Pen Companion")
+      expect(meta("og:description")).to start_with("Members' 2025 in ink on Fountain Pen Companion")
+      expect(meta("og:url")).to eq("http://www.example.com/year_in_review/2025")
+      expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
+      expect(meta("twitter:card")).to eq("summary_large_image")
+      expect(head).not_to include("Private Person", "2,345", "Favourite Ink")
+    end
+
+    it "describes the page without a recap the same way" do
+      cohort
+      sign_in(user)
+
+      get "/year_in_review/2025"
+
+      expect(meta("og:title")).to eq("Year in Review 2025 on Fountain Pen Companion")
+      expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
     end
   end
 
