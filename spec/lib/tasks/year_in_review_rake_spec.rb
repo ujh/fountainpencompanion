@@ -98,22 +98,6 @@ describe "year_in_review rake tasks" do
     end
   end
 
-  describe "year_in_review:unrelease" do
-    it "hides the year's cohort again" do
-      cohort = create(:year_in_review_cohort, :released, year: 2026)
-      other = create(:year_in_review_cohort, :released, year: 2025)
-
-      run_task(:unrelease, YEAR: "2026")
-
-      expect(cohort.reload).not_to be_released
-      expect(other.reload).to be_released
-    end
-
-    it "fails without a cohort for the year" do
-      expect_abort(:unrelease, "No Year in Review cohort for 2026", YEAR: "2026")
-    end
-  end
-
   describe "year_in_review:status" do
     it "shows the cohort, its release and the stored recaps by profile" do
       cohort =
@@ -122,7 +106,8 @@ describe "year_in_review rake tasks" do
           year: 2026,
           generated_at: Time.utc(2027, 1, 5, 10),
           cutoff_on: Date.new(2027, 1, 1),
-          user_count: 3
+          user_count: 3,
+          pending_user_ids: [7, 8]
         )
       create(:year_in_review, cohort:, profile: "P1")
       create(:year_in_review, cohort:, profile: "P1", published_at: Time.utc(2027, 1, 6))
@@ -137,6 +122,7 @@ describe "year_in_review rake tasks" do
         Cutoff on:    2027-01-01
         Released:     no
         Eligible:     3
+        Pending:      2
         Recaps:       3
         Shared:       1
           P1: 2

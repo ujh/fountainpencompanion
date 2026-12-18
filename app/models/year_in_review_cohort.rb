@@ -22,6 +22,32 @@ class YearInReviewCohort < ApplicationRecord
     released? || user&.admin? || false
   end
 
+  def release!
+    update!(released_at: Time.now.utc)
+  end
+
+  def whole_year?
+    cutoff_on >= Date.new(year + 1)
+  end
+
+  def generation_finished?
+    pending_user_ids.empty?
+  end
+
+  def member_generated(user_id)
+    pending = self.class.arel_table[:pending_user_ids]
+    self
+      .class
+      .where(id:)
+      .update_all(
+        pending_user_ids:
+          Arel::Nodes::NamedFunction.new(
+            "array_remove",
+            [pending, Arel::Nodes.build_quoted(Integer(user_id))]
+          )
+      )
+  end
+
   def top_share(metric, value)
     share = exact_top_share(metric, value)
     share&.to_f

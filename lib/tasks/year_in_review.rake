@@ -32,15 +32,8 @@ namespace :year_in_review do
   desc "Release the Year in Review of YEAR to members"
   task release: :environment do
     cohort = cohort_from_env.call
-    cohort.update!(released_at: Time.now.utc)
+    cohort.release!
     puts "Released the Year in Review #{cohort.year} at #{cohort.released_at.utc.iso8601}"
-  end
-
-  desc "Hide the Year in Review of YEAR from members again"
-  task unrelease: :environment do
-    cohort = cohort_from_env.call
-    cohort.update!(released_at: nil)
-    puts "Unreleased the Year in Review #{cohort.year}"
   end
 
   desc "Show the state of the Year in Review of YEAR"
@@ -52,6 +45,7 @@ namespace :year_in_review do
     puts "Cutoff on:    #{cohort.cutoff_on.iso8601}"
     puts "Released:     #{cohort.released? ? cohort.released_at.utc.iso8601 : "no"}"
     puts "Eligible:     #{cohort.user_count}"
+    puts "Pending:      #{cohort.pending_user_ids.size}"
     puts "Recaps:       #{recaps.count}"
     puts "Shared:       #{recaps.where.not(published_at: nil).count}"
     recaps
