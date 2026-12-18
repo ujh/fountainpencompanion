@@ -62,6 +62,18 @@ describe SpacesUpload do
       expect(client.config.response_checksum_validation).to eq("when_required")
     end
 
+    it "takes further client options" do
+      client =
+        described_class.default_client(
+          { "DO_SPACES_KEY" => "key-id", "DO_SPACES_SECRET" => "secret-key" },
+          { http_open_timeout: 2, retry_limit: 1 }
+        )
+
+      expect(client.config.http_open_timeout).to eq(2)
+      expect(client.config.retry_limit).to eq(1)
+      expect(client.config.region).to eq("nyc3")
+    end
+
     it "talks to another endpoint with path-style URLs when the environment names one" do
       client =
         described_class.default_client(

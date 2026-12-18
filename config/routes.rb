@@ -141,7 +141,7 @@ Rails.application.routes.draw do
       as: :shared_year_in_review,
       constraints: {
         token: /[1-9A-HJ-NP-Za-km-z]+/,
-        format: /html|svg/
+        format: /html|svg|png/
       }
 
   resources :reviews, only: [] do

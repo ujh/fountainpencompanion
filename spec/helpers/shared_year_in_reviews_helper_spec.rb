@@ -77,4 +77,42 @@ describe SharedYearInReviewsHelper do
       expect(helper.year_in_review_share_swatches(share, 20).size).to eq(10)
     end
   end
+
+  describe "#year_in_review_share_images" do
+    it "links each size to the app's PNG download and names the file" do
+      recap = build(:year_in_review, year: 2026, share_token: "Tok3n")
+
+      expect(helper.year_in_review_share_images(recap)).to eq(
+        [
+          { label: "image", src: "/y/Tok3n.png", filename: "fpc-2026.png" },
+          { label: "story image", src: "/y/Tok3n.png?size=story", filename: "fpc-2026-story.png" }
+        ]
+      )
+    end
+  end
+
+  describe "#year_in_review_share_og_image_url" do
+    let(:recap) { build(:year_in_review, share_token: "Tok3n") }
+
+    before { helper.extend(YearInReviewCommunitiesHelper) }
+
+    it "is the stored landscape image of the current link" do
+      recap.share_images = {
+        "landscape" => {
+          "key" => "year-in-review/2026/share/Tok3n-landscape-0123456789abcdef.png",
+          "url" => "https://cdn.example.com/Tok3n-landscape.png"
+        }
+      }
+
+      expect(helper.year_in_review_share_og_image_url(recap)).to eq(
+        "https://cdn.example.com/Tok3n-landscape.png"
+      )
+    end
+
+    it "is the generic image without one" do
+      expect(helper.year_in_review_share_og_image_url(recap)).to eq(
+        "http://test.host/images/year_in_review/community.png"
+      )
+    end
+  end
 end

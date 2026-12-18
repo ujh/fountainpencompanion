@@ -22,6 +22,9 @@ class CollectedInk < ApplicationRecord
 
   before_save :simplify
   before_save :add_comment
+  after_commit :refresh_year_in_review_share_images,
+               on: %i[update destroy],
+               if: -> { destroyed? || saved_change_to_private? }
 
   belongs_to :user
   has_many :currently_inkeds, dependent: :destroy
@@ -240,6 +243,10 @@ class CollectedInk < ApplicationRecord
   end
 
   private
+
+  def refresh_year_in_review_share_images
+    YearInReview.refresh_share_images_showing(self)
+  end
 
   def add_comment
     return unless changed.any? { |c| %w[brand_name line_name ink_name].include?(c) }

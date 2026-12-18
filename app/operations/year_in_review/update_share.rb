@@ -10,7 +10,12 @@ class YearInReview::UpdateShare
   def perform
     recap.share_options = recap.share_options.to_h.merge(option_changes)
     change_publishing if params.key?("published")
-    recap.save
+    return false unless recap.save
+
+    if recap.saved_change_to_share_token? || recap.saved_change_to_share_options?
+      refresh_share_images
+    end
+    true
   end
 
   private
@@ -31,6 +36,12 @@ class YearInReview::UpdateShare
       recap.share_token = nil
       recap.published_at = nil
     end
+  end
+
+  def refresh_share_images
+    return unless recap.share_token || recap.share_images.present?
+
+    RefreshYearInReviewShareImages.perform_async(recap.id)
   end
 
   def boolean(value)

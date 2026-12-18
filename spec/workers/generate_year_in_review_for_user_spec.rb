@@ -57,6 +57,51 @@ describe GenerateYearInReviewForUser do
     )
   end
 
+  it "renders the share images of a published recap again from the new share data" do
+    add_ink(user)
+    generate
+    recap = YearInReview.sole
+    recap.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
+
+    generate
+
+    expect(RefreshYearInReviewShareImages.jobs.map { _1["args"] }).to eq([[recap.id]])
+  end
+
+  it "renders no share images for a recap that is not published" do
+    add_ink(user)
+
+    generate
+    generate
+
+    expect(RefreshYearInReviewShareImages.jobs).to be_empty
+  end
+
+  it "deletes the share images with the recap of a member who is no longer eligible" do
+    add_ink(user)
+    generate
+    YearInReview.sole.update!(
+      share_token: "token",
+      share_images: {
+        "landscape" => {
+          "key" => "a.png",
+          "url" => "https://cdn/a.png"
+        },
+        "story" => {
+          "key" => "b.png",
+          "url" => "https://cdn/b.png"
+        }
+      }
+    )
+    user.update!(spam: true)
+    Sidekiq::Worker.clear_all
+
+    generate
+
+    expect(YearInReview.count).to eq(0)
+    expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")
+  end
+
   it "does nothing when the member or the cohort no longer exists" do
     add_ink(user)
 

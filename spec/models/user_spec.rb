@@ -96,6 +96,109 @@ describe User do
     end
   end
 
+  describe "Year in Review share images" do
+    let(:user) { create(:user, name: "Ink Fan") }
+    let!(:published) { create(:year_in_review, user:, share_token: "Tok3n") }
+
+    before do
+      create(:year_in_review, user:)
+      create(:year_in_review, share_token: "Oth3r")
+    end
+
+    def refreshed
+      RefreshYearInReviewShareImages.jobs.map { |job| job["args"] }
+    end
+
+    {
+      "name" => {
+        name: "Ink Friend"
+      },
+      "email" => {
+        email: "new@example.com"
+      },
+      "spam flag" => {
+        spam: true
+      },
+      "bot flag" => {
+        bot: true
+      },
+      "deletion request" => {
+        deletion_requested_at: Time.current
+      },
+      "ranking choice" => {
+        preferences: {
+          "year_in_review_rankings" => false
+        }
+      }
+    }.each do |what, attributes|
+      it "renders the published recaps' images again when the #{what} changes" do
+        user.skip_reconfirmation!
+        user.update!(attributes)
+
+        expect(refreshed).to eq([[published.id]])
+      end
+    end
+
+    it "renders them again when the rankings are turned back on" do
+      user.update!(preferences: { "year_in_review_rankings" => false })
+      Sidekiq::Worker.clear_all
+
+      user.update!(preferences: {})
+
+      expect(refreshed).to eq([[published.id]])
+    end
+
+    it "leaves them alone for changes the share card does not show" do
+      user.update!(
+        blurb: "About me",
+        time_zone: "Europe/Berlin",
+        preferences: {
+          "dashboard_widgets" => ["inks"],
+          "year_in_review_rankings" => true
+        }
+      )
+      user.update!(last_sign_in_at: Time.current)
+
+      expect(refreshed).to be_empty
+    end
+
+    it "deletes the stored images when the account is deleted" do
+      published.update!(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          },
+          "story" => {
+            "key" => "b.png",
+            "url" => "https://cdn/b.png"
+          }
+        }
+      )
+
+      user.destroy!
+
+      expect(YearInReview.where(user_id: user.id)).to be_empty
+      expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")
+    end
+
+    it "deletes nothing when no images are stored" do
+      user.destroy!
+
+      expect(DeleteSpacesObjects.jobs).to be_empty
+    end
+  end
+
+  describe "#profile_image_url" do
+    it "is the Gravatar of the lower-cased email with identicons as the default" do
+      user = build(:user, email: "Ink.Fan@Example.com")
+
+      expect(user.profile_image_url(size: 80)).to eq(
+        "https://www.gravatar.com/avatar/#{Digest::MD5.hexdigest("ink.fan@example.com")}.jpg?s=80&d=identicon"
+      )
+    end
+  end
+
   describe "time zone" do
     it "accepts IANA time zone identifiers" do
       expect(build(:user, time_zone: "America/Argentina/Buenos_Aires")).to be_valid

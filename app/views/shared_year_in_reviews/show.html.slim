@@ -4,7 +4,8 @@
 = render "year_in_reviews/meta",
   title: year_in_review_share_title(@share),
   description: year_in_review_share_description(@share),
-  url: shared_year_in_review_url(@share.recap.share_token)
+  url: shared_year_in_review_url(@share.recap.share_token),
+  image: year_in_review_share_og_image_url(@share.recap)
 
 = render "year_in_reviews/unreleased_notice", cohort: @share.cohort
 div class="fpc-yir"

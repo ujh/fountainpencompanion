@@ -18,10 +18,7 @@ module SharedYearInReviewsHelper
     "usage_days" => "writing days"
   }.freeze
 
-  YEAR_IN_REVIEW_SHARE_IMAGES = [
-    ["landscape", "image", 1200, 630],
-    ["story", "story image", 1080, 1920]
-  ].freeze
+  YEAR_IN_REVIEW_SHARE_IMAGE_LABELS = { "landscape" => "image", "story" => "story image" }.freeze
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
 
@@ -69,22 +66,23 @@ module SharedYearInReviewsHelper
     }
   end
 
-  def year_in_review_share_version(share)
-    Digest::SHA256.hexdigest([share.data, share.name, share.favourite_pen].to_json).first(16)
-  end
-
-  def year_in_review_share_images(share, version)
-    recap = share.recap
-    YEAR_IN_REVIEW_SHARE_IMAGES.map do |size, label, width, height|
-      story = size == "story" ? size : nil
+  def year_in_review_share_images(recap)
+    YEAR_IN_REVIEW_SHARE_IMAGE_LABELS.map do |size, label|
       {
         label:,
-        width:,
-        height:,
-        src: shared_year_in_review_path(recap.share_token, format: :svg, size: story, v: version),
-        filename: ["fpc", recap.year, story].compact.join("-") + ".png"
+        src:
+          shared_year_in_review_path(
+            recap.share_token,
+            format: :png,
+            size: (size unless size == "landscape")
+          ),
+        filename: YearInReview::ShareImage.filename(recap.year, size)
       }
     end
+  end
+
+  def year_in_review_share_og_image_url(recap)
+    recap.share_image("landscape")&.fetch("url") || year_in_review_og_image_url
   end
 
   def year_in_review_share_ink(share)
