@@ -69,8 +69,12 @@ module SharedYearInReviewsHelper
     }
   end
 
-  def year_in_review_share_images(recap)
-    version = [recap.updated_at, recap.user.updated_at].max.to_i
+  def year_in_review_share_version(share)
+    Digest::SHA256.hexdigest([share.data, share.name, share.favourite_pen].to_json).first(16)
+  end
+
+  def year_in_review_share_images(share, version)
+    recap = share.recap
     YEAR_IN_REVIEW_SHARE_IMAGES.map do |size, label, width, height|
       story = size == "story" ? size : nil
       {

@@ -297,8 +297,10 @@ describe "Year in Review sharing" do
       expect(published.at_css("[data-copy-target='year-in-review-share-url']")).to be_present
       links = published.css("[data-share='links'] a").to_h { |link| [link.text, link["href"]] }
       expect(links["Open the share page"]).to eq(url)
-      expect(links["Image"]).to eq("/y/#{recap.share_token}.svg")
-      expect(links["Story image"]).to eq("/y/#{recap.share_token}.svg?size=story")
+      version = Rack::Utils.parse_query(URI(links["Image"]).query)["v"]
+      expect(version).to match(/\A\h{16}\z/)
+      expect(links["Image"]).to eq("/y/#{recap.share_token}.svg?v=#{version}")
+      expect(links["Story image"]).to eq("/y/#{recap.share_token}.svg?size=story&v=#{version}")
       text = "My 2025 in ink on Fountain Pen Companion: 123 days with ink and 45 fills"
       expect(links["Share on X"]).to eq(
         "https://twitter.com/intent/tweet?#{{ text:, url: }.to_query}"
@@ -314,7 +316,6 @@ describe "Year in Review sharing" do
       expect(images["hidden"]).not_to be_nil
       expect(images["data-share-text"]).to eq(text)
       expect(images["data-share-url"]).to eq(url)
-      version = [recap.updated_at, user.reload.updated_at].max.to_i
       expect(
         images
           .css("button[data-share-image]")
@@ -385,27 +386,41 @@ describe "Year in Review sharing" do
       expect(document.at_css("[data-share-image]")).to be_nil
     end
 
-    it "points the images at a new address when the choices or the member's name change" do
-      recap = travel_to(Time.utc(2030, 1, 5)) { published_recap.reload }
-      user.update_columns(updated_at: Time.utc(2030, 1, 5))
+    it "points the images at a new address whenever what they show changes" do
+      published_recap
       sources =
         lambda do
           get "/year_in_review/2025"
-          document.css("[data-share-image='download']").map { _1["data-src"] }
+          links =
+            document
+              .css("[data-share='links'] a")
+              .select { _1.text.match?(/\A(Story )?[Ii]mage\z/) }
+          [
+            *links.map { _1["href"] },
+            *document.css("[data-share-image]").map { _1["data-src"] }
+          ].uniq
         end
-      before = sources.call
+      versions = [sources.call, sources.call]
 
-      travel_to(Time.utc(2030, 1, 6)) do
-        patch "/year_in_review/2025/share", params: { share: { pen: "0" } }
-      end
-      after_choice = sources.call
-      travel_to(Time.utc(2030, 1, 7)) { user.update!(name: "Ink Friend") }
-      after_name = sources.call
+      user.update!(name: "Hidden Name")
+      versions << sources.call
+      patch "/year_in_review/2025/share", params: { share: { name: "1" } }
+      versions << sources.call
+      user.update!(name: "Ink Friend")
+      versions << sources.call
+      patch "/year_in_review/2025/share", params: { share: { pen: "0" } }
+      versions << sources.call
+      put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
+      versions << sources.call
+      ink.update!(private: true)
+      versions << sources.call
 
-      expect([before, after_choice, after_name].flatten.uniq.size).to eq(6)
-      get after_name.first
-      expect(response).to be_successful
-      expect(svg_text).not_to include("Lamy Safari")
+      expect(versions.map(&:size).uniq).to eq([2])
+      expect(versions.uniq.size).to eq(6)
+      expect(versions[1]).to eq(versions[0])
+      expect(versions[2]).to eq(versions[0])
+      get versions.last.first
+      expect(svg_text).not_to include("Shared Blue")
     end
   end
 
