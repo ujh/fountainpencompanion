@@ -12,10 +12,10 @@ class YearInReviewRollout
 
     check_year_over(year)
     cohort = YearInReviewCohort.find_by(year:)
-    return if cohort&.released?
+    return if cohort&.announced?
 
-    cohort&.whole_year? ? release_when_ready(cohort) : GenerateYearInReviews.new.perform(year)
-    schedule_follow_up(year) unless cohort&.released?
+    generate_or_release(year, cohort) unless cohort&.released?
+    cohort&.released? ? announce(cohort) : schedule_follow_up(year)
   end
 
   private
@@ -29,6 +29,16 @@ class YearInReviewRollout
     return if Date.new(year + 1) <= Time.now.utc.to_date
 
     raise ArgumentError, "The Year in Review #{year} can only roll out once the year is over"
+  end
+
+  def generate_or_release(year, cohort)
+    cohort&.whole_year? ? release_when_ready(cohort) : GenerateYearInReviews.new.perform(year)
+  end
+
+  def announce(cohort)
+    YearInReview::Announce.new(cohort).perform
+  ensure
+    schedule_follow_up(cohort.year) unless cohort.announced?
   end
 
   def release_when_ready(cohort)

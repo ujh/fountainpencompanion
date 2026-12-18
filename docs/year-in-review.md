@@ -14,6 +14,8 @@ The data layer of a yearly recap for members. What exists so far:
   hand;
 - the member's private page, its release gate, and an admin preview of any member's recap;
 - the public community page of the year and the pages' link preview tags;
+- the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
+  bucket, and the blog post that announces the year;
 - sharing: a member publishes a share card with a revocable link, as a page and as an SVG image, and
   downloads or shares it as a PNG;
 - a preference that hides a member's ranking badges.
@@ -32,6 +34,8 @@ The data layer of a yearly recap for members. What exists so far:
 | `community`     | The numbers of the community page                                             |
 | `user_count`    | Number of members with a recap                                                |
 | `pending_user_ids` | Members of the latest generation run whose job has not finished yet; `{}` when done |
+| `community_image_url` | Public URL of the community card PNG, stored once by the announcement (Announcement below) |
+| `blog_post_id`  | The blog post that announces the year (`YearInReviewCohort#blog_post`); unique, a foreign key without cascade, so the post cannot be deleted while the cohort points to it |
 
 `year_in_reviews` holds one recap per member and year (unique on `user_id, year`). `year` always equals
 the cohort's year (validated).
@@ -511,7 +515,9 @@ new run's members and `generated_at` to the new time.
 A run by hand follows the table below like any other run, so it only generates a year whose cohort is
 missing or was generated during the year. The 2025 cohort of the development copy covers the whole year
 and has no pending members (it was generated before the tracking existed), so
-`YearInReviewRollout.perform_async(2025)` alone releases it at once without generating anything. To try
+`YearInReviewRollout.perform_async(2025)` alone releases and announces it at once without generating
+anything: the card goes to `public/spaces-dev/` and the post is published on the development blog,
+with unread statuses for every member once Sidekiq runs `AfterBlogPostPublished`. To try
 the generation, tracking and release on it, first move its cutoff into the year in a development
 console, which keeps its id and its members' share settings:
 
@@ -521,7 +527,15 @@ YearInReviewRollout.perform_async(2025)
 ```
 
 Nothing in the app takes a release back. To put the development copy back to an unreleased 2025 cohort
-afterwards, run `YearInReviewCohort.find_by(year: 2025).update!(released_at: nil)` in the same console.
+without an announcement afterwards, run this in the same console (destroying the post also removes its
+unread statuses):
+
+```ruby
+cohort = YearInReviewCohort.find_by(year: 2025)
+post = cohort.blog_post
+cohort.update!(released_at: nil, community_image_url: nil, blog_post: nil)
+post&.destroy!
+```
 
 Each run does one of these with the year's cohort:
 
@@ -532,20 +546,25 @@ Each run does one of these with the year's cohort:
 | Not released, generation finished                       | Releases it                                                |
 | Not released, members pending, `generated_at` at least 3 days ago (`GRACE_PERIOD`) | Releases it and reports the number of pending members to Honeybadger (`YearInReviewUnfinished`) |
 | Not released, members pending, within the grace period  | Nothing                                                    |
-| Released                                                | Nothing                                                    |
+| Released (by this run or an earlier one), not announced | Announces it (`YearInReview::Announce`, see Announcement)  |
+| Released and announced (`YearInReviewCohort#announced?`: its blog post is published) | Nothing |
 
-Both releases go through the private `release` method (`YearInReviewCohort#release!`), the one place
-where steps that follow a release are added. `release!` sets `released_at` only while it is `NULL` and
-returns whether it did, so when two runs overlap only one of them releases the year, reports pending
-members and runs those steps.
+Both releases go through the private `release` method (`YearInReviewCohort#release!`). `release!` sets
+`released_at` only while it is `NULL` and returns whether it did, so when two runs overlap only one of
+them releases the year and reports pending members. The announcement is not tied to the run that
+released: every run that finds the cohort released but not announced announces it, in the same run as
+the release when that works, so a failed announcement is retried by the next check.
 
-While the cohort is not released after a run, the run schedules the next check of the same year in 15
-minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when the daily run started it), so the
-release follows the last member job without waiting for the next day. It schedules no second check
-while one for the same year is already in Sidekiq's scheduled set. Once the year is released, or on a
-daily run outside the window, nothing is scheduled. So the year is generated on January 2 at 05:00 and
-released at the first check after every member job finished, usually within the hour; a year with
-failed member jobs is checked every 15 minutes until the grace period ends and it is released.
+While the cohort is not released and announced after a run, the run schedules the next check of the
+same year in 15 minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when the daily run started
+it), so the release follows the last member job without waiting for the next day. It schedules no
+second check while one for the same year is already in Sidekiq's scheduled set. When the announcement
+raises (for example the upload fails), the run schedules the check and then fails, so Honeybadger sees
+the error and the year is tried again 15 minutes later, until the post is published. Once the year is
+announced, or on a daily run outside the window, nothing is scheduled. So the year is generated on
+January 2 at 05:00 and released and announced at the first check after every member job finished,
+usually within the hour; a year with failed member jobs is checked every 15 minutes until the grace
+period ends and it is released.
 
 On the production copy (2025, one process, no Sidekiq) the cohort takes about 10 s and the 2,712 member
 builds about 4 minutes in total, about 80 ms each.
@@ -559,10 +578,15 @@ Nothing has to be started by hand. Things worth a look:
    and the same for `ErrorReport`. Both features are newer than the dev copy, which has no loves and one
    report, so their card (`loves_and_reports`) and tips (`love_reviews`, `report_problem`) were only seen
    in specs.
-2. Between the generation and the release, `/admins/year_in_reviews` (linked from the admin navigation)
+2. Before January 2: set the Spaces credentials as Fly secrets (`fly secrets set DO_SPACES_KEY=...
+   DO_SPACES_SECRET=... -a fountainpencompanion`). Without them the announcement fails in production
+   with `SpacesUpload::MissingCredentials` (every 15 minutes, in Honeybadger) and the year stays
+   released but unannounced until they are set.
+3. Between the generation and the release, `/admins/year_in_reviews` (linked from the admin navigation)
    shows the cohort's generation and release times and its pending members; its admin preview, which
-   works before the release, lets you spot-check a few recaps of each profile.
-3. A Honeybadger `YearInReviewUnfinished` notice means the year was released with members whose job
+   works before the release, lets you spot-check a few recaps of each profile, and the community card
+   as an SVG.
+4. A Honeybadger `YearInReviewUnfinished` notice means the year was released with members whose job
    failed: they get the "Not enough ink this year" page instead of their recap. The failed jobs are in
    Sidekiq's dead set.
 
@@ -616,6 +640,11 @@ the member page's "Only you can see this page". For a member without a stored re
 `YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
 says that the member is not eligible or had no activity in the year.
 
+Under each cohort's table the page shows the stored community image or, before the
+announcement stored one, a link to the community card SVG (`/year_in_review/:year/community.svg`, which
+admins can open before the release); and the blog post: its public page with the publication time once
+published, its admin edit page while it is not published yet, or "No blog post yet".
+
 ## Community page
 
 `/year_in_review/:year/community` (`YearInReviewCommunitiesController#show`) is the public page of the
@@ -658,14 +687,97 @@ page never says "0":
 
 On the production copy the 2025 page takes two queries (the cohort and the links) and about 50 ms.
 
+`/year_in_review/:year/community.svg` is the community card (see Community card), rendered from the
+stored cohort with the same release gate. It is answered with `Cache-Control: max-age=300, private`,
+and opening it does not become the page a logged-out visitor returns to after logging in. Formats other
+than HTML and SVG are a 404.
+
+## Community card
+
+`YearInReview::CommunityCard.new(cohort)` draws the community's year as a 1200×630 card from
+`cohort.community` only, so it names no member: "FPC <year> in ink", the `hero` numbers (members busy
+with ink, fills, different inks filled; each only when stored and above zero), the ink of the year with
+its swatch, the leading colour family with its share of fills, a strip of the colour families as wide
+as their shares across the top (the page's generic family colours), and "fpc.ink".
+
+- `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
+  `ApplicationController.render`), the same template the SVG route renders. Like the share images it
+  uses system font stacks, escapes text through ERB, removes characters XML does not allow and
+  truncates the ink name (`year_in_review_svg_text`), draws only six-digit hex colours and only known
+  colour families, so it stays well-formed XML whatever a name holds.
+- `png` turns the SVG into a PNG with libvips (`ruby-vips`: `Vips::Image.svgload_buffer(svg)
+  .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
+  `libvips42t64` and `fonts-dejavu-core` in its final stage (`Dockerfile`), the development image has
+  libvips from its build stage, and CI's RSpec jobs install both packages. Without a font the text would
+  not be drawn: a spec compares the card with and without its text.
+
+## Image storage
+
+Production disks are not kept across deploys, so nothing is written to `public/` there. `SpacesUpload`
+puts a file into the DigitalOcean Spaces bucket the blog images live in:
+
+| Setting       | Value                                                                 |
+| ------------- | --------------------------------------------------------------------- |
+| Bucket        | `fpc`, region `nyc3`, endpoint `https://nyc3.digitaloceanspaces.com`  |
+| Public URL    | `https://fpc.nyc3.cdn.digitaloceanspaces.com/<key>` (the CDN)          |
+| Upload        | `public-read`, the given content type, `Cache-Control: public, max-age=31536000, immutable` |
+| Credentials   | `DO_SPACES_KEY` and `DO_SPACES_SECRET` from the environment only (Fly secrets in production) |
+
+`SpacesUpload.new(key:, body:, content_type:).perform` returns the public URL. The client sends
+checksums only where S3 requires them, as Spaces does not accept every checksum newer AWS SDKs add.
+Without both credentials:
+
+- in production it raises `SpacesUpload::MissingCredentials`;
+- in development and test it writes the file to `public/spaces-dev/<key>` (ignored by git, served by
+  Rails in development) and returns its URL on the `action_mailer` host, for example
+  `http://app.fountainpencompanion.orb.local/spaces-dev/year-in-review/2025/community-<digest>.png`.
+
+The community card's key is `year-in-review/<year>/community-<digest>.png`, the digest being the first
+16 hex characters of the PNG's SHA-256, so a different image gets a different name and the long cache
+never shows an old one.
+
 ## Announcement
 
-A blog post announces the year once it is released. The rollout will publish it automatically right
-after the release (built in the next change), as both pages are a 404 for members before; there is no
-manual step. The blog's unread-post alert shows it to every member. The post carries the
-community's picture of the year and links to `/year_in_review/:year/community` and
-`/year_in_review/:year`, which takes each signed-in member to their own recap and logged-out visitors to
-the community page.
+A blog post announces the year once it is released; both pages are a 404 for members before, and there
+is no manual step. The rollout runs `YearInReview::Announce.new(cohort).perform` on a released cohort
+until `announced?`. Each part happens once, however often it runs:
+
+1. Without a stored `community_image_url` it renders the community card PNG, uploads it with
+   `SpacesUpload` and stores the URL. Two overlapping runs upload the same file under the same key.
+2. Under a row lock on the cohort (`with_lock`) it creates the blog post and stores `blog_post_id` in
+   the same transaction, unless the cohort already has a post: an overlapping run waits and then finds
+   it.
+3. It publishes the post with `PublishBlogPost` unless it is published. If publishing failed, the next
+   run publishes the post it created before rather than creating another.
+
+A stored image or post is never replaced, so the owner may edit the post in the admin blog; the post
+cannot be deleted while the cohort points to it (the foreign key refuses it).
+
+`PublishBlogPost.new(blog_post).perform` is also what the admin blog's Publish button runs: it sets
+`published_at` only while it is `NULL` (one `UPDATE`), and only then enqueues
+`AfterBlogPostPublished`, which gives every active member an unread status, so the blog's unread-post
+alert shows the post once. It returns whether it published; the admin page says "Blog post was already
+published" otherwise.
+
+`YearInReview::Announcement.new(cohort, image_url:)` writes the post from `cohort.community` only
+(counts, no member names):
+
+- title "FPC <year> in ink: the community's Year in Review";
+- the community card as the first line, `![title](image URL)`, so `BlogPost#first_image` makes it the
+  blog post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
+- a short intro, the `hero` sentence of the community page, the ink of the year and the rest of the top
+  five with the members who filled them, the leading colour family, the "Built by the community" counts
+  with the catalogue edits total;
+- links to `/year_in_review/:year` ("see your <year> in ink", which takes each member to their own
+  recap and its share step) and `/year_in_review/:year/community`, as absolute URLs on the
+  `action_mailer` host (`www.fountainpencompanion.com` in production), over https where the app forces
+  SSL.
+
+Ink names are escaped for Markdown, so a name shows as typed and cannot add links, emphasis or HTML
+(`BlogPostFormatter` sanitises the HTML anyway). A section without stored numbers is left out.
+
+On the production copy (2025, dev fallback for the upload, Sidekiq faked, rolled back) a run that
+releases and announces takes about 0.3 s; the PNG is about 60 KB.
 
 ## Link previews
 
@@ -677,9 +789,10 @@ member data.
 
 The share page has its own description (see Sharing).
 
-`og:image` is the same static image for every year and page:
-`public/images/year_in_review/community.png` (`year_in_review_og_image_url`), so a new year needs no new
-image. The PNG is built from `community.svg` next to it (title, subtitle and a strip of generic colour
+`og:image` of the community page is the year's community card once the announcement stored it
+(`community_image_url`, `year_in_review_community_og_image_url`). Before that, and on every other page,
+it is the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),
+so a new year needs no new image. The PNG is built from `community.svg` next to it (title, subtitle and a strip of generic colour
 swatches; no year, no data) with ImageMagick on macOS. ImageMagick's own SVG renderer finds no fonts by
 name, so the command passes the font file:
 

@@ -11,6 +11,7 @@ gem "rails", "~> 8.1.4"
 
 gem "after_commit_everywhere"
 gem "apipie-rails"
+gem "aws-sdk-s3", require: false
 gem "bcrypt"
 gem "bootsnap"
 gem "breadcrumbs_on_rails"
@@ -51,6 +52,7 @@ gem "redis"
 gem "resolv", ">= 0.7.2"
 gem "ruby_llm"
 gem "ruby-progressbar"
+gem "ruby-vips", require: false
 gem "sanitize", "~> 7.0.4"
 gem "sass-rails"
 gem "scenic"

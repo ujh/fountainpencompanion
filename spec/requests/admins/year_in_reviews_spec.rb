@@ -136,6 +136,48 @@ describe Admins::YearInReviewsController do
       end
     end
 
+    it "shows the stored community image and the published blog post" do
+      blog_post =
+        create(:blog_post, title: "FPC 2026 in ink", published_at: Time.utc(2027, 1, 6, 5, 15))
+      cohort.update!(
+        released_at: Time.utc(2027, 1, 6, 5),
+        community_image_url: "https://fpc.nyc3.cdn.digitaloceanspaces.com/c.png",
+        blog_post:
+      )
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      announcement = document.at_css("[data-announcement='2026']")
+      expect(announcement.at_css("img")["src"]).to eq(
+        "https://fpc.nyc3.cdn.digitaloceanspaces.com/c.png"
+      )
+      expect(announcement.at_css("a[href='#{blog_path(blog_post)}']").text).to eq("FPC 2026 in ink")
+      expect(announcement.text.squish).to include("(published 06 Jan 05:15)")
+    end
+
+    it "links the community card and an unpublished blog post before the rollout stored them" do
+      cohort
+      draft = create(:blog_post, title: "Draft")
+      create(:year_in_review_cohort, year: 2025, blog_post: draft)
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      announcement = document.at_css("[data-announcement='2026']")
+      expect(announcement.at_css("img")).to be_nil
+      expect(announcement.at_css("a")["href"]).to eq("/year_in_review/2026/community.svg")
+      expect(announcement.text.squish).to include(
+        "No blog post yet: the rollout publishes it after the release."
+      )
+      draft_link =
+        document.at_css("[data-announcement='2025'] a[href='#{edit_admins_blog_post_path(draft)}']")
+      expect(draft_link.text).to eq("Draft")
+      expect(document.at_css("[data-announcement='2025']").text.squish).to include(
+        "(not published yet)"
+      )
+    end
+
     it "links the page from the admin navigation" do
       sign_in(admin)
 
