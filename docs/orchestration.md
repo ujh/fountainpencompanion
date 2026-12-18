@@ -130,6 +130,18 @@ check tool execution, transcript restoration, usage recording, and error handlin
 stubbed provider responses by default; live evaluations require the agreed data and spending limit.
 Report results that argue against the design as well as those that support it.
 
+The development database is a production copy; leave it as found unless the plan says otherwise. When
+a step aggregates member data, have its agent also run the new code over the whole copy before it
+finishes: hand-written fixtures miss cases that real data contains. Run such reads inside
+`ActiveRecord::Base.transaction { ActiveRecord::Base.connection.execute("SET TRANSACTION READ ONLY"); ...; raise ActiveRecord::Rollback }`.
+For requests, write a `bin/rails runner --skip-executor` script (with the executor, the second
+`ActionDispatch::Integration::Session` request fails in QueryLogs). In it, call
+`ActiveRecord::Base.connection_pool.pin_connection!(true)` so the requests share the rolled-back
+transaction, call `require "sidekiq/testing"; Sidekiq::Testing.fake!` so no job reaches Redis, and
+use a fresh session for each signed-in request. With `include Warden::Test::Helpers` and `Warden.test_mode!`, sign in with
+`login_as(user, scope: :user, run_callbacks: false)`, so Devise's trackable callback does not write
+the sign-in columns. Compare counts and `maximum(:updated_at)` of the touched tables before and after.
+
 **Process review.** Give a fresh step agent the learnings log. Have it review this guide and
 `CLAUDE.md` as a whole, keeping general rules with their reasons and putting repository facts in the
 relevant reference docs. If useful changes result, open a final docs PR with review and CI. Do not
