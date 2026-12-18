@@ -6,6 +6,13 @@ module YearInReviewsHelper
     "rankings" => "Rankings"
   }.freeze
 
+  SHARED_YEAR_IN_REVIEW_SECTIONS = {
+    "your_year" => "The year",
+    "collection" => "The collection",
+    "contributions" => "Contributions",
+    "rankings" => "Rankings"
+  }.freeze
+
   YEAR_IN_REVIEW_CARD_PARTIALS =
     %w[
       intro
@@ -57,9 +64,10 @@ module YearInReviewsHelper
     "usage_days" => ["who track writing days", "for the number of writing days"]
   }.freeze
 
-  def year_in_review_sections(data)
+  def year_in_review_sections(data, shared: false)
     sections = data.fetch("sections", {})
-    YEAR_IN_REVIEW_SECTIONS.filter_map do |key, title|
+    titles = shared ? SHARED_YEAR_IN_REVIEW_SECTIONS : YEAR_IN_REVIEW_SECTIONS
+    titles.filter_map do |key, title|
       cards = Array(sections[key]).select { |card| YEAR_IN_REVIEW_CARD_PARTIALS.key?(card["type"]) }
       [key, title, cards] if cards.any?
     end
@@ -121,8 +129,8 @@ module YearInReviewsHelper
     "#{number_with_delimiter(first)} #{first == 1 ? "was" : "were"} the first ever"
   end
 
-  def year_in_review_collections(owners)
-    return "only in your collection" if owners.to_i <= 1
+  def year_in_review_collections(owners, shared: false)
+    return(shared ? "only in this collection" : "only in your collection") if owners.to_i <= 1
 
     "in #{year_in_review_count(owners, "collection")}"
   end

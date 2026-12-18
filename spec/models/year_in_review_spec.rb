@@ -69,6 +69,68 @@ describe YearInReview do
     expect(year_in_review.published_at).to be_nil
   end
 
+  describe "#shared_with?" do
+    let(:recap) { create(:year_in_review, cohort: create(:year_in_review_cohort, :released)) }
+
+    it "is shared with everyone once published in a released year" do
+      recap.update!(share_token: "abc")
+
+      expect(recap.shared_with?(nil)).to be(true)
+      expect(recap.shared_with?(create(:user))).to be(true)
+    end
+
+    it "is not shared without a token" do
+      expect(recap.shared_with?(nil)).to be(false)
+    end
+
+    {
+      "marked as spam" => {
+        spam: true
+      },
+      "marked as a bot" => {
+        bot: true
+      },
+      "waiting for their account to be deleted" => {
+        deletion_requested_at: Time.current
+      }
+    }.each do |what, attributes|
+      it "is not shared when the owner is #{what}" do
+        recap.update!(share_token: "abc")
+        recap.user.update_columns(attributes)
+
+        expect(recap.shared_with?(nil)).to be(false)
+        expect(recap.shared_with?(create(:user, :admin))).to be(false)
+      end
+    end
+
+    it "is shared only with admins before the release" do
+      recap.update!(share_token: "abc")
+      recap.cohort.update!(released_at: nil)
+
+      expect(recap.shared_with?(nil)).to be(false)
+      expect(recap.shared_with?(create(:user))).to be(false)
+      expect(recap.shared_with?(create(:user, :admin))).to be(true)
+    end
+  end
+
+  describe ".find_shared!" do
+    it "finds a recap by its token, with its cohort and member" do
+      recap = create(:year_in_review, share_token: "abc")
+
+      found = described_class.find_shared!("abc")
+
+      expect(found).to eq(recap)
+      expect(found.association(:cohort)).to be_loaded
+      expect(found.association(:user)).to be_loaded
+    end
+
+    it "raises not found for an unknown token" do
+      create(:year_in_review, share_token: "abc")
+
+      expect { described_class.find_shared!("abd") }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+
   describe ".released" do
     it "returns only recaps of released cohorts" do
       released = create(:year_in_review, cohort: create(:year_in_review_cohort, :released))

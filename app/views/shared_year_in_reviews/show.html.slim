@@ -1,0 +1,23 @@
+- content_for :title, "#{@share.year} in ink"
+- content_for :head do
+  meta name="robots" content="noindex"
+= render "year_in_reviews/meta",
+  title: year_in_review_share_title(@share),
+  description: year_in_review_share_description(@share),
+  url: shared_year_in_review_url(@share.recap.share_token),
+  year: @share.year
+
+= render "year_in_reviews/unreleased_notice", cohort: @share.cohort
+div class="fpc-yir"
+  = render "shared_year_in_reviews/card", share: @share
+  div class="card fpc-yir-card fpc-yir-teaser mt-4" data-share="invitation"
+    div class="card-body"
+      h2 class="fpc-yir-card__title" Your own #{@share.year} in ink
+      p
+        ' Fountain Pen Companion keeps track of your inks, pens and fills, and builds a Year in Review
+        | from them.
+      p class="mb-0"
+        = link_to "See the community's #{@share.year}", year_in_review_community_path(@share.year)
+        - unless user_signed_in?
+          '  or
+          = link_to "sign up", new_user_registration_path

@@ -987,7 +987,7 @@ describe YearInReview::Build do
         %w[Oxblood Ancient\ Copper].map do |name|
           old_ink(user, brand_name: "Diamine", ink_name: name)
         end
-      old_ink(user, brand_name: "Diamine", ink_name: "Writer's Blood")
+      writers_blood = old_ink(user, brand_name: "Diamine", ink_name: "Writer's Blood")
       2.times do |n|
         add_ink(user, brand_name: "Sailor", ink_name: "Shikiori #{n}", at: Time.utc(2026, 2, 1))
       end
@@ -1034,7 +1034,14 @@ describe YearInReview::Build do
         },
         "days" => 10
       )
-      expect(card(recap, "top_brand", data: share)).to include("brand" => "Diamine", "inks" => 3)
+      expect(card(recap, "top_brand", data: share)).to include(
+        "brand" => "Diamine",
+        "inks" => 3,
+        "collected_ink_id" => public_inks.first.id,
+        "collected_ink_ids" => [*public_inks, writers_blood].map(&:id).sort
+      )
+      expect(card(recap, "top_brand")).to include("brand" => "Zzsecretbrand")
+      expect(card(recap, "top_brand")).not_to have_key("collected_ink_ids")
       expect(card(recap, "palette", data: share)["swatches"]).to eq(
         [{ "hex" => "#40e0d0", "collected_ink_id" => public_inks.first.id }]
       )
