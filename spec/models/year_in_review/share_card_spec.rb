@@ -342,6 +342,22 @@ describe YearInReview::ShareCard do
     end
   end
 
+  describe "rankings" do
+    it "shows the ranking badges by default" do
+      share = described_class.new(recap_with)
+
+      expect(share.cards("ranking")).to eq([{ "metric" => "fills", "bucket" => 10 }])
+    end
+
+    it "leaves out the rankings of a member who hid them, and nothing else" do
+      user.update!(preferences: { "year_in_review_rankings" => false })
+      share = described_class.new(recap_with)
+
+      expect(share.sections).to eq(share_sections.except("rankings"))
+      expect(share.cards("ranking")).to eq([])
+    end
+  end
+
   it "reads nothing from the private data" do
     recap =
       recap_with(

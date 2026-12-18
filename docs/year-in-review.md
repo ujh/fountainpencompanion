@@ -13,7 +13,9 @@ The data layer of a yearly recap for members. What exists so far:
   release a year and show its state;
 - the member's private page, its release gate, and an admin preview of any member's recap;
 - the public community page of the year and the pages' link preview tags;
-- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image.
+- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image, and
+  downloads or shares it as a PNG;
+- a preference that hides a member's ranking badges.
 
 ## Tables
 
@@ -214,6 +216,24 @@ so nobody is ranked on it.
   the same way. It is `nil` for `nil` or 0 and for a metric without a histogram.
 - `YearInReviewCohort#ranking_bucket(metric, value)` is the smallest of Top 1, 5, 10, 25 and 50 (%) that
   holds the share, compared exactly, or `nil` below the top half.
+
+#### Hiding the rankings
+
+`users.preferences["year_in_review_rankings"]` (`User#year_in_review_rankings?`, on unless it is
+`false`) is the member's choice. The account page shows it as a "Show my Year in Review rankings"
+checkbox to members with a recap of a released year (admins: of any year), with a hidden `"0"` before
+it, so unchecking sends `"0"`. `AccountsController` lists it in `PREFERENCE_KEYS` and casts it to a
+JSON boolean (`BOOLEAN_PREFERENCE_KEYS`): `"0"`, `"false"` and `false` store `false`; `"1"`, `"true"`
+and `true` store `true`; blank or `null` removes the key (on); anything else is a 400. The JSON API
+takes the same values.
+
+Turned off, the rankings are hidden when shown, not removed: the private page (and the admin preview of
+that member) leaves out the rankings section and says "Your rankings are hidden" with a link back to
+the account page, and `ShareCard#sections` drops the `rankings` section, so the share page, the
+preview and both images have no badges. The stored recap keeps its ranking cards, so turning the
+choice on again brings them back without a rebuild. Members who hid their badges stay in the
+histograms, which are built without looking at preferences. The rankings section of the private page links to
+the account page's checkbox (`/account#year-in-review-rankings`).
 
 ### Community numbers
 
@@ -641,7 +661,8 @@ old link stops working at once, and publishing again issues a new token.
 
 `PATCH /year_in_review/:year/share` (choices and publishing) and `DELETE /year_in_review/:year/share`
 (stop sharing) go to `YearInReviewSharesController`. They change only the signed-in member's own recap
-of that year, have the private page's release gate (404 before the release except for admins, 404
+of that year (a `share` parameter that is not a set of choices changes nothing), have the private
+page's release gate (404 before the release except for admins, 404
 without a recap), send logged-out visitors to the log-in page and redirect back to the share step.
 
 The share step at the end of the private page has the two choices (the pen choice only when the member
@@ -712,4 +733,30 @@ truncated (`SharedYearInReviewsHelper#year_in_review_svg_text`), and only six-di
 drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
 `Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
 where a browser kept a copy.
+
+### PNG export
+
+The share step of a published card has "Download image", "Download story image" and, where the
+browser can share files, "Share image" and "Share story image" buttons
+(`app/javascript/src/year-in-review-share-image.js`, set up from `application.js`; no inline
+JavaScript, as the CSP allows scripts from the app's own origin and nonces only). The buttons sit in a
+`[data-share=images]` block rendered `hidden` and shown by the script, so without JavaScript the plain
+SVG links stay the only images. Each button carries the SVG's same-origin URL, its size and the file
+name (`fpc-<year>.png`, `fpc-<year>-story.png`) from `SharedYearInReviewsHelper#year_in_review_share_images`.
+The URL has a `v` parameter, the later of the recap's and the member's `updated_at`, so a changed
+choice, name or ranking preference is not answered from the five-minute browser cache.
+
+The script loads the SVG into an `Image` (the CSP's `img-src` allows the app's origin), draws it on a
+canvas of the image's size (1200×630 or 1080×1920) and exports a PNG with `canvas.toBlob`. A download
+clicks a temporary `<a download>` with an object URL (a navigation, which `img-src` does not govern;
+`blob:` URLs are never shown as images) and frees the URL ten seconds later. Sharing hands
+`navigator.share` a `File` built from the blob with the share text and link; it never `fetch`es a
+`data:` URL (`connect-src` would block it). The share buttons show only when `navigator.canShare`
+accepts a PNG file. Browsers allow `navigator.share` only right after a click, so with sharing
+available both PNGs are rendered when the page loads and the click shares at once. If the browser
+turns the actual file down, the image is downloaded instead; a cancelled share sheet says nothing, and
+other failures show a message under the buttons. Each PNG is rendered once per page view; a failed
+render is retried on the next click.
+
+The images use system fonts only, so a PNG looks like the SVG does in that browser.
 

@@ -196,6 +196,15 @@ describe YearInReview::BuildCohort do
       )
     end
 
+    it "counts members who hid their rankings like everyone else" do
+      hidden = member
+      hidden.update!(preferences: { "year_in_review_rankings" => false })
+      fills(hidden, 4)
+      fills(member, 2)
+
+      expect(build_cohort.reload.distributions["fills"]).to eq("n" => 2, "hist" => [[2, 1], [4, 1]])
+    end
+
     it "leaves out a metric with too few people for a distribution" do
       fills(member, 3)
       fills(member, 4)

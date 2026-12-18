@@ -146,6 +146,17 @@ describe Admins::YearInReviewsController do
       end
     end
 
+    it "hides the rankings of a member who turned them off, as the member sees the page" do
+      previewed.update!(preferences: { "year_in_review_rankings" => false })
+      create(:year_in_review, user: previewed, cohort:, profile: "P1", data: recap_data(year: 2026))
+      sign_in(admin)
+
+      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
+
+      expect(document.css("[data-card='ranking']")).to be_empty
+      expect(document.at_css("[data-section='rankings-hidden']")).to be_present
+    end
+
     it "builds a recap on the fly for a member without one and does not save it" do
       sign_in(admin)
 

@@ -159,6 +159,10 @@ class User < ApplicationRecord
     patron? || admin?
   end
 
+  def year_in_review_rankings?
+    preferences.to_h["year_in_review_rankings"] != false
+  end
+
   def collected_inks_for_select
     collected_inks.order("brand_name, line_name, ink_name")
   end

@@ -1,6 +1,7 @@
 require "rails_helper"
 
 describe "Year in Review" do
+  include SqlQueryHelpers
   include YearInReviewRecapData
   include YearInReviewHelpers
 
@@ -38,16 +39,6 @@ describe "Year in Review" do
 
   def card_text(type)
     cards(type).map { |card| text_of(card) }.join(" | ")
-  end
-
-  def sql_queries
-    queries = []
-    callback =
-      lambda do |*, payload|
-        queries << payload[:sql] unless payload[:cached] || payload[:name] == "SCHEMA"
-      end
-    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { yield }
-    queries
   end
 
   describe "release gate" do
@@ -516,6 +507,57 @@ describe "Year in Review" do
       )
       types.each { |type| expect(cards(type)).to be_present, "#{type} is missing" }
       expect(page_text).to include("Built Brand Built Ink", "Built Pen")
+    end
+  end
+
+  describe "rankings" do
+    before { sign_in(user) }
+
+    def document
+      Nokogiri.HTML(response.body)
+    end
+
+    it "points from the rankings to the account page, where members can hide them" do
+      recap_for
+
+      get "/year_in_review/2025"
+
+      rankings = document.at_css("[data-section='rankings']")
+      expect(text_of(rankings)).to include(
+        "You can hide your rankings, here and on your share card"
+      )
+      expect(rankings.at_css(".fpc-yir__section-note a")["href"]).to eq(
+        "/account#year-in-review-rankings"
+      )
+      expect(cards("ranking").size).to eq(3)
+      expect(document.at_css("[data-section='rankings-hidden']")).to be_nil
+    end
+
+    it "hides the rankings of a member who turned them off, with a way back" do
+      user.update!(preferences: { "year_in_review_rankings" => false })
+      recap_for
+
+      get "/year_in_review/2025"
+
+      expect(cards("ranking")).to be_empty
+      expect(document.at_css("[data-section='rankings']")).to be_nil
+      expect(page_text).not_to include("Top 10%", "Top 25%", "Top 1%")
+      hidden = document.at_css("[data-section='rankings-hidden']")
+      expect(text_of(hidden)).to eq(
+        "Your rankings are hidden. Show them again on your account page."
+      )
+      expect(hidden.at_css("a")["href"]).to eq("/account#year-in-review-rankings")
+      expect(cards("fills")).to be_present
+    end
+
+    it "says nothing about hidden rankings when the recap has none" do
+      user.update!(preferences: { "year_in_review_rankings" => false })
+      recap_for(data: recap_data(sections: every_card_sections.except("rankings")))
+
+      get "/year_in_review/2025"
+
+      expect(document.at_css("[data-section='rankings-hidden']")).to be_nil
+      expect(document.at_css("[data-section='rankings']")).to be_nil
     end
   end
 

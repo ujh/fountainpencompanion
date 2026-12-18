@@ -62,7 +62,10 @@ class AccountsController < ApplicationController
     dashboard_widgets
     usage_visualization_range
     usage_visualization_speed
+    year_in_review_rankings
   ].freeze
+
+  BOOLEAN_PREFERENCE_KEYS = %w[year_in_review_rankings].freeze
 
   def accounts_params
     source = params[:_jsonapi].is_a?(ActionController::Parameters) ? params[:_jsonapi] : params
@@ -78,6 +81,7 @@ class AccountsController < ApplicationController
       raw_prefs.each do |key, value|
         next unless PREFERENCE_KEYS.include?(key.to_s)
 
+        value = boolean_preference(value) if BOOLEAN_PREFERENCE_KEYS.include?(key.to_s)
         if value.nil?
           merged.delete(key.to_s)
         else
@@ -88,5 +92,12 @@ class AccountsController < ApplicationController
     end
 
     permitted
+  end
+
+  def boolean_preference(value)
+    return if value.nil?
+    raise ActionController::BadRequest unless value.in?([true, false]) || value.is_a?(String)
+
+    ActiveModel::Type::Boolean.new.cast(value)
   end
 end

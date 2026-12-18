@@ -899,6 +899,16 @@ describe YearInReview::Build do
       )
     end
 
+    it "stores the rankings of a member who hid them, so they come back when shown again" do
+      user.update!(preferences: { "year_in_review_rankings" => false })
+      cohort.update!(distributions: { "fills" => { "n" => 10, "hist" => [[1, 9], [5, 1]] } })
+      5.times { fill(user, on: Date.new(2026, 3, 1)) }
+
+      expect(cards(recap_for, "rankings")).to eq(
+        [{ "type" => "ranking", "values" => { "metric" => "fills", "bucket" => 10 } }]
+      )
+    end
+
     it "has no badge below the top half" do
       cohort.update!(distributions: { "fills" => { "n" => 10, "hist" => [[1, 9], [5, 1]] } })
       fill(user, on: Date.new(2026, 3, 1))
