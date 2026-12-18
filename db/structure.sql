@@ -1442,7 +1442,8 @@ CREATE TABLE public.year_in_review_cohorts (
     community jsonb DEFAULT '{}'::jsonb NOT NULL,
     user_count integer DEFAULT 0 NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    pending_user_ids bigint[] DEFAULT '{}'::bigint[] NOT NULL
 );
 
 
@@ -3054,6 +3055,7 @@ ALTER TABLE ONLY public.collected_inks
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261218120000'),
 ('20261217120000'),
 ('20261204120000'),
 ('20261116130000'),

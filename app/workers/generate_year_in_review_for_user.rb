@@ -5,9 +5,16 @@ class GenerateYearInReviewForUser
 
   def perform(cohort_id, user_id)
     cohort = YearInReviewCohort.find_by(id: cohort_id)
-    user = User.find_by(id: user_id)
-    return unless cohort && user
+    return unless cohort
 
+    user = User.find_by(id: user_id)
+    build(user, cohort) if user
+    cohort.member_generated(user_id)
+  end
+
+  private
+
+  def build(user, cohort)
     recap = YearInReview::Build.new(user:, cohort:).perform
     YearInReview.where(user:, year: cohort.year).delete_all unless recap
   end

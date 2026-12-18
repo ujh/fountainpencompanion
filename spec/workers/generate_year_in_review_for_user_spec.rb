@@ -75,4 +75,71 @@ describe GenerateYearInReviewForUser do
 
     expect(YearInReview.where(user:).sole).to eq(other_year)
   end
+
+  describe "tracking the cohort's generation" do
+    let(:cohort) do
+      create(
+        :year_in_review_cohort,
+        year: 2026,
+        cutoff_on: Date.new(2026, 11, 13),
+        pending_user_ids: [user.id, other.id]
+      )
+    end
+    let(:other) { member }
+
+    it "marks the member generated once the recap is saved" do
+      add_ink(user)
+
+      generate
+
+      expect(YearInReview.sole.user).to eq(user)
+      expect(cohort.reload.pending_user_ids).to eq([other.id])
+    end
+
+    it "marks the member generated once the recap of a member no longer eligible is deleted" do
+      add_ink(user)
+      generate
+      cohort.reload.update!(pending_user_ids: [user.id, other.id])
+      user.update!(spam: true)
+
+      generate
+
+      expect(YearInReview.count).to eq(0)
+      expect(cohort.reload.pending_user_ids).to eq([other.id])
+    end
+
+    it "marks a member generated whose account is gone" do
+      user_id = user.id
+      cohort
+      user.destroy!
+
+      generate(cohort.id, user_id)
+
+      expect(cohort.reload.pending_user_ids).to eq([other.id])
+    end
+
+    it "keeps the member pending when the build fails, and marks them once when retried" do
+      add_ink(user)
+      allow(YearInReview::Build).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
+
+      expect { generate }.to raise_error(ActiveRecord::StatementInvalid)
+      expect(cohort.reload.pending_user_ids).to eq([user.id, other.id])
+
+      allow(YearInReview::Build).to receive(:new).and_call_original
+      generate
+      generate
+
+      expect(cohort.reload.pending_user_ids).to eq([other.id])
+    end
+
+    it "finishes the generation with the last member" do
+      add_ink(user)
+      add_ink(other)
+
+      generate
+      generate(cohort.id, other.id)
+
+      expect(cohort.reload).to be_generation_finished
+    end
+  end
 end

@@ -5,6 +5,7 @@ describe YearInReviewCohort do
   include RSpec::Rails::MinitestAssertionAdapter
   include ActiveSupport::Testing::Assertions
   include ActiveRecord::Assertions::QueryAssertions
+  include ActiveSupport::Testing::TimeHelpers
 
   it "is valid with a year, generation time and cutoff" do
     expect(build(:year_in_review_cohort)).to be_valid
@@ -68,6 +69,57 @@ describe YearInReviewCohort do
 
       expect(cohort.visible_to?(build(:user))).to be(true)
       expect(cohort.visible_to?(nil)).to be(true)
+    end
+  end
+
+  describe "#release!" do
+    it "releases the cohort now" do
+      cohort = create(:year_in_review_cohort)
+
+      travel_to(Time.utc(2027, 1, 3, 5)) { cohort.release! }
+
+      expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 3, 5))
+    end
+  end
+
+  describe "#whole_year?" do
+    it "is true once the cutoff is the end of the year" do
+      expect(build(:year_in_review_cohort, year: 2026, cutoff_on: Date.new(2027))).to be_whole_year
+      expect(build(:year_in_review_cohort, year: 2026, cutoff_on: Date.new(2026, 12, 31))).not_to(
+        be_whole_year
+      )
+    end
+  end
+
+  describe "tracking the generation of the members' recaps" do
+    it "is finished without pending members" do
+      expect(build(:year_in_review_cohort, pending_user_ids: [])).to be_generation_finished
+      expect(build(:year_in_review_cohort, pending_user_ids: [1])).not_to be_generation_finished
+    end
+
+    it "defaults to no pending members" do
+      expect(create(:year_in_review_cohort).reload.pending_user_ids).to eq([])
+    end
+
+    it "removes a generated member from the pending ones, also when told twice" do
+      cohort = create(:year_in_review_cohort, pending_user_ids: [3, 5, 8])
+      other = create(:year_in_review_cohort, pending_user_ids: [3, 5])
+
+      cohort.member_generated(5)
+      cohort.member_generated(5)
+
+      expect(cohort.reload.pending_user_ids).to eq([3, 8])
+      expect(other.reload.pending_user_ids).to eq([3, 5])
+    end
+
+    it "removes the member without reading the cohort again" do
+      cohort = create(:year_in_review_cohort, pending_user_ids: [3, 5])
+      stale = described_class.find(cohort.id)
+      cohort.member_generated(3)
+
+      stale.member_generated(5)
+
+      expect(cohort.reload.pending_user_ids).to eq([])
     end
   end
 

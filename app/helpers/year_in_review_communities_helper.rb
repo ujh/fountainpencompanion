@@ -147,10 +147,8 @@ module YearInReviewCommunitiesHelper
     ].compact.join(" ")
   end
 
-  def year_in_review_og_image_url(year)
-    path = "images/year_in_review/#{year.to_i}-community.png"
-    path = "images/year_in_review/community.png" unless Rails.public_path.join(path).file?
-    "#{request.base_url}/#{path}"
+  def year_in_review_og_image_url
+    "#{request.base_url}/images/year_in_review/community.png"
   end
 
   def year_in_review_trend_bars(years, values)

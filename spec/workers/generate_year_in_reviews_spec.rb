@@ -26,7 +26,11 @@ describe GenerateYearInReviews do
     generate
 
     cohort = YearInReviewCohort.find_by!(year: 2026)
-    expect(cohort).to have_attributes(user_count: 2, cutoff_on: Date.new(2026, 11, 13))
+    expect(cohort).to have_attributes(
+      user_count: 2,
+      cutoff_on: Date.new(2026, 11, 13),
+      pending_user_ids: contain_exactly(first.id, second.id)
+    )
     expect(enqueued_args).to contain_exactly([cohort.id, first.id], [cohort.id, second.id])
     expect(GenerateYearInReviewForUser.jobs.map { |job| job["queue"] }).to all(eq("low"))
   end
@@ -107,6 +111,26 @@ describe GenerateYearInReviews do
   end
 
   describe "re-running the whole generation" do
+    it "tracks the members of the new run only, from the new generation time" do
+      kept = member
+      gone = member
+      add_ink(kept)
+      add_ink(gone)
+      travel_to(Time.utc(2027, 1, 2, 5)) do
+        Sidekiq::Testing.inline! { generate(2026, "2027-01-02") }
+      end
+      expect(YearInReviewCohort.find_by!(year: 2026)).to be_generation_finished
+      gone.update!(spam: true)
+      add_ink(joined = member)
+
+      travel_to(Time.utc(2027, 1, 4, 9)) { generate(2026, "2027-01-02") }
+
+      expect(YearInReviewCohort.find_by!(year: 2026)).to have_attributes(
+        generated_at: Time.utc(2027, 1, 4, 9),
+        pending_user_ids: contain_exactly(kept.id, joined.id)
+      )
+    end
+
     it "keeps the cohort, its release and the members' share settings" do
       user = member
       add_ink(user)

@@ -24,6 +24,7 @@ class YearInReview::BuildCohort
       generated_at: Time.now.utc,
       rules:,
       user_count: activity.size,
+      pending_user_ids: user_ids,
       distributions:,
       community:
     }
