@@ -676,7 +676,11 @@ Companion" with the first two headline numbers; it never names an ink.
 `GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
 the app answers, `fpc.ink` included) renders the share card with the private page's card partials
 (`year_in_review_sections` and `year_in_review_card_partial`), not the private page's `_recap`: no
-"Only you can see this page" note and no tips. It is a 404 when the token is unknown or no longer
+"Only you can see this page" note and no tips. The cards get `shared: true` (through
+`year_in_reviews/_cards`), and so does `year_in_review_sections(data, shared: true)`: the private page
+speaks to the member ("Your collection", "You added 9 reviews… Thank you!"), while the share card
+describes the year without addressing whoever reads it ("The collection", "Added 9 reviews…"). The
+preview in the share step uses the same wording. The page heading is "<year> in ink". It is a 404 when the token is unknown or no longer
 published, when the owner is marked as spam, and before the year's release (admins can see it, with
 the "Not released yet" notice). The page has `<meta name="robots" content="noindex">` and an
 `X-Robots-Tag: noindex` header, and link preview tags through `year_in_reviews/_meta`: the title names

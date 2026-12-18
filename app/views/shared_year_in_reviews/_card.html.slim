@@ -5,7 +5,7 @@ div class="fpc-yir-share" data-share-card=""
     p class="fpc-yir-share__pen" data-share="pen"
       ' Favourite pen:
       span class="fpc-yir-pen"= pen["name"]
-  - year_in_review_sections(share.data).each do |key, title, cards|
+  - year_in_review_sections(share.data, shared: true).each do |key, title, cards|
     section class="fpc-yir__section" data-share-section=key
       h2 class="fpc-yir__section-title"= title
-      = render "year_in_reviews/cards", cards:, cohort: share.cohort
+      = render "year_in_reviews/cards", cards:, cohort: share.cohort, shared: true

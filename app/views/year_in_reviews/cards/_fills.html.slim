@@ -8,4 +8,4 @@ ul class="fpc-yir-card__facts"
   - if values["unique_pairs"]
     li #{year_in_review_count(values["unique_pairs"], "pen and ink pairing")}
   - if values["refills"]
-    li #{year_in_review_count(values["refills"], "refill")} of a pairing you'd tried before
+    li #{year_in_review_count(values["refills"], "refill")} of a pairing #{shared ? "tried" : "you'd tried"} before
