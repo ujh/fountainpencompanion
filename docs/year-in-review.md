@@ -524,8 +524,7 @@ generation again by hand; it keeps the release.
 | `year_in_review:status YEAR=2026`            | Prints year, `generated_at`, `cutoff_on`, release, `user_count`, pending members, stored and shared recaps, recaps per profile |
 
 The rake tasks are for development (for example to look at the 2025 cohort of the development copy) and
-for re-running a generation in production; the rollout needs none of them. There is no way to hide a
-released year again.
+for re-running a generation in production; the rollout needs none of them.
 
 On the production copy (2025, one process, no Sidekiq) the cohort takes about 10 s and the 2,712 member
 builds about 4 minutes in total, about 80 ms each.

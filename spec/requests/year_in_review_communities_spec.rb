@@ -465,6 +465,7 @@ describe "Year in Review community page" do
       expect(meta("description")).to eq(meta("og:description"))
       expect(meta("og:url")).to eq("http://www.example.com/year_in_review/2026/community")
       expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
+      expect(meta("og:image:alt")).to eq("FPC in ink: the community's Year in Review")
       expect(meta("twitter:card")).to eq("summary_large_image")
       expect(Rails.public_path.join("images/year_in_review/community.png")).to be_file
     end
