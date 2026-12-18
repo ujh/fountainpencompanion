@@ -1,4 +1,6 @@
 class YearInReview::StoreShareImages
+  RUN = "run".freeze
+
   attr_accessor :recap, :stored
 
   def initialize(recap)
@@ -8,8 +10,9 @@ class YearInReview::StoreShareImages
 
   def perform
     images = recap.publicly_shared? ? render : {}
-    return true if images == stored
+    return true if images.empty? && stored.empty?
 
+    images[RUN] = SecureRandom.hex(8) if images.any?
     if replace(images)
       delete(keys(stored) - keys(images))
       true
@@ -44,7 +47,7 @@ class YearInReview::StoreShareImages
   def replace(images)
     scope =
       YearInReview.where(id: recap.id).where("share_images = CAST(? AS jsonb)", stored.to_json)
-    scope = scope.where(share_token: recap.share_token) if images.any?
+    scope = scope.where(share_token: recap.share_token).owner_listed if images.any?
     scope.update_all(share_images: images, updated_at: Time.current) == 1
   end
 

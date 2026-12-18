@@ -183,7 +183,7 @@ describe GenerateYearInReviews do
       )
       cards = YearInReview.sole.data["sections"].values.flatten
       expect(cards.find { |card| card["type"] == "added" }["values"]).to include("pens" => 1)
-      expect(YearInReview.sole.share_images.keys).to contain_exactly("landscape", "story")
+      expect(YearInReview.sole.share_images.keys).to contain_exactly("landscape", "story", "run")
       expect(objects.keys).to match_array(YearInReview.share_image_keys)
     end
   end
