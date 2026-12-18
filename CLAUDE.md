@@ -161,6 +161,7 @@ every PR. Fix it in its own PR from `master` with the smallest bump that clears 
 - **Prettier**: 100 char width, semicolons, double quotes, no trailing commas, `arrowParens: always`
 - **ESLint**: react + react-hooks plugins; hooks rules enforced; no unused vars
 - **Ruby**: formatted via Prettier Ruby plugin; follows standard Rails conventions
+- **CSS**: outside development, Sprockets compresses the webpack-built CSS with libsass (`sassc-rails` sets `css_compressor = :sass`). libsass evaluates `min()` and `max()` itself and fails on mixed units (`min(260px, 100%)`), so such CSS works in the browser but fails every request spec and the Docker build's `assets:precompile`.
 
 ## Project Structure
 
