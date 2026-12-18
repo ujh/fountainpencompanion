@@ -31,6 +31,7 @@ div class="fpc-yir"
           = form.button "Update preview", class: "btn btn-outline-secondary", data: { share_action: "save" }
     - if recap.share_token
       - url = shared_year_in_review_url(recap.share_token)
+      - version = year_in_review_share_version(share)
       div class="fpc-yir-share-step__published" data-share="published"
         label class="form-label" for="year-in-review-share-url" Your share link
         div class="input-group"
@@ -38,12 +39,12 @@ div class="fpc-yir"
           button class="btn btn-outline-secondary" type="button" data-copy-target="year-in-review-share-url" Copy link
         ul class="fpc-yir-share-step__links" data-share="links"
           li= link_to "Open the share page", url
-          li= link_to "Image", shared_year_in_review_path(recap.share_token, format: :svg)
-          li= link_to "Story image", shared_year_in_review_path(recap.share_token, format: :svg, size: "story")
+          li= link_to "Image", shared_year_in_review_path(recap.share_token, format: :svg, v: version)
+          li= link_to "Story image", shared_year_in_review_path(recap.share_token, format: :svg, size: "story", v: version)
           - year_in_review_share_links(share, url).each do |network, href|
             li= link_to "Share on #{network}", href, target: "_blank", rel: "noopener noreferrer", data: { network: network.downcase }
         div class="fpc-yir-share-step__images" data-share="images" data-share-text=year_in_review_share_text(share) data-share-url=url hidden=true
-          - year_in_review_share_images(recap).each do |image|
+          - year_in_review_share_images(share, version).each do |image|
             button class="btn btn-outline-primary" type="button" data-share-image="download" data-src=image[:src] data-width=image[:width] data-height=image[:height] data-filename=image[:filename]
               | Download #{image[:label]}
             button class="btn btn-outline-primary" type="button" data-share-image="share" data-src=image[:src] data-width=image[:width] data-height=image[:height] data-filename=image[:filename] hidden=true

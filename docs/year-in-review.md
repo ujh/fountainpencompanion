@@ -743,8 +743,10 @@ JavaScript, as the CSP allows scripts from the app's own origin and nonces only)
 `[data-share=images]` block rendered `hidden` and shown by the script, so without JavaScript the plain
 SVG links stay the only images. Each button carries the SVG's same-origin URL, its size and the file
 name (`fpc-<year>.png`, `fpc-<year>-story.png`) from `SharedYearInReviewsHelper#year_in_review_share_images`.
-The URL has a `v` parameter, the later of the recap's and the member's `updated_at`, so a changed
-choice, name or ranking preference is not answered from the five-minute browser cache.
+The URL, like the share step's plain image links, has a `v` parameter
+(`year_in_review_share_version`): a digest of what the image shows (the share card's sections after
+redaction, the name and the pen). A changed choice, name or ranking preference, or an ink that was made
+private or deleted, changes it, so the image is not answered from the five-minute browser cache.
 
 The script loads the SVG into an `Image` (the CSP's `img-src` allows the app's origin), draws it on a
 canvas of the image's size (1200×630 or 1080×1920) and exports a PNG with `canvas.toBlob`. A download
