@@ -15,8 +15,8 @@ class YearInReview::Announcement
 
   def body
     [
-      image,
       intro,
+      image,
       helpers.year_in_review_hero_sentence(year, community["hero"]),
       *inks,
       *contributions,

@@ -32,7 +32,7 @@ describe YearInReview::Announce do
     )
   end
 
-  it "publishes one blog post with the community card first and keeps it on the cohort" do
+  it "publishes one blog post with the community card and keeps it on the cohort" do
     described_class.new(cohort).perform
 
     blog_post = cohort.reload.blog_post

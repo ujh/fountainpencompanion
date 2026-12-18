@@ -795,9 +795,11 @@ is never published without its members being told:
 (counts, no member names):
 
 - title "FPC <year> in ink: the community's Year in Review";
-- the community card as the first line, `![title](image URL)`, so `BlogPost#first_image` makes it the
-  blog post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
-- a short intro, the `hero` sentence of the community page, the ink of the year and the rest of the top
+- a short intro first, as the unread banner (`layouts/_main`), the post's `og:description` and the RSS
+  feed cut their excerpt from the start of the body;
+- the community card after it, `![title](image URL)`, so `BlogPost#first_image` makes it the blog
+  post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
+- the `hero` sentence of the community page, the ink of the year and the rest of the top
   five with the members who filled them, the leading colour family, the "Built by the community" counts
   with the catalogue edits total;
 - links to `/year_in_review/:year` ("see your <year> in ink", which takes each member to their own
