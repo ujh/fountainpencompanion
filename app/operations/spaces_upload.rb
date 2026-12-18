@@ -4,65 +4,65 @@ class SpacesUpload
   BUCKET = "fpc".freeze
   REGION = "nyc3".freeze
   ENDPOINT = "https://nyc3.digitaloceanspaces.com".freeze
-  CDN_URL = "https://fpc.nyc3.cdn.digitaloceanspaces.com".freeze
+  PUBLIC_URL = "https://fpc.nyc3.cdn.digitaloceanspaces.com".freeze
   CACHE_CONTROL = "public, max-age=31536000, immutable".freeze
-  LOCAL_FOLDER = "spaces-dev".freeze
 
   class MissingCredentials < StandardError
   end
 
-  def self.default_client
-    key = ENV["DO_SPACES_KEY"]
-    secret = ENV["DO_SPACES_SECRET"]
-    if key.present? && secret.present?
-      Aws::S3::Client.new(
-        region: REGION,
-        endpoint: ENDPOINT,
-        credentials: Aws::Credentials.new(key, secret),
-        request_checksum_calculation: "when_required",
-        response_checksum_validation: "when_required"
-      )
-    elsif Rails.env.production?
+  def self.default_client(env = ENV)
+    key = env["DO_SPACES_KEY"]
+    secret = env["DO_SPACES_SECRET"]
+    if key.blank? || secret.blank?
       raise MissingCredentials, "Set DO_SPACES_KEY and DO_SPACES_SECRET to upload to Spaces"
     end
+
+    endpoint = env["DO_SPACES_ENDPOINT"].presence
+    Aws::S3::Client.new(
+      region: REGION,
+      endpoint: endpoint || ENDPOINT,
+      force_path_style: endpoint.present?,
+      credentials: Aws::Credentials.new(key, secret),
+      request_checksum_calculation: "when_required",
+      response_checksum_validation: "when_required"
+    )
   end
 
-  def self.local_root
-    Rails.public_path.join(LOCAL_FOLDER)
+  def self.default_bucket(env = ENV)
+    env["DO_SPACES_BUCKET"].presence || BUCKET
   end
 
-  attr_accessor :key, :body, :content_type, :client
+  def self.default_public_url(env = ENV)
+    env["DO_SPACES_PUBLIC_URL"].presence || PUBLIC_URL
+  end
 
-  def initialize(key:, body:, content_type:, client: self.class.default_client)
+  attr_accessor :key, :body, :content_type, :client, :bucket, :public_url
+
+  def initialize(
+    key:,
+    body:,
+    content_type:,
+    client: self.class.default_client,
+    bucket: self.class.default_bucket,
+    public_url: self.class.default_public_url
+  )
     self.key = key
     self.body = body
     self.content_type = content_type
     self.client = client
+    self.bucket = bucket
+    self.public_url = public_url
   end
 
   def perform
-    client ? upload : write_locally
-  end
-
-  private
-
-  def upload
     client.put_object(
-      bucket: BUCKET,
+      bucket:,
       key:,
       body:,
       acl: "public-read",
       content_type:,
       cache_control: CACHE_CONTROL
     )
-    "#{CDN_URL}/#{key}"
-  end
-
-  def write_locally
-    path = self.class.local_root.join(key)
-    FileUtils.mkdir_p(path.dirname)
-    File.binwrite(path, body)
-    url_helpers = Rails.application.routes.url_helpers
-    "#{url_helpers.root_url(**Rails.application.config.action_mailer.default_url_options)}#{LOCAL_FOLDER}/#{key}"
+    "#{public_url.delete_suffix("/")}/#{key}"
   end
 end

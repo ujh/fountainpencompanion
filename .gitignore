@@ -31,9 +31,6 @@ js-coverage/
 /public/packs-test
 /node_modules
 
-# Local stand-in for the DigitalOcean Spaces bucket (SpacesUpload without credentials)
-/public/spaces-dev
-
 .env.local
 .env.development.local
 .env.test.local
