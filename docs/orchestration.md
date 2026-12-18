@@ -137,8 +137,8 @@ finishes: hand-written fixtures miss cases that real data contains. Run such rea
 For requests, write a `bin/rails runner --skip-executor` script (with the executor, the second
 `ActionDispatch::Integration::Session` request fails in QueryLogs). In it, call
 `ActiveRecord::Base.connection_pool.pin_connection!(true)` so the requests share the rolled-back
-transaction, call `Sidekiq::Testing.fake!` so no job reaches Redis, and use a fresh session for each
-signed-in request. After `Warden.test_mode!`, sign in with
+transaction, call `require "sidekiq/testing"; Sidekiq::Testing.fake!` so no job reaches Redis, and
+use a fresh session for each signed-in request. With `include Warden::Test::Helpers` and `Warden.test_mode!`, sign in with
 `login_as(user, scope: :user, run_callbacks: false)`, so Devise's trackable callback does not write
 the sign-in columns. Compare counts and `maximum(:updated_at)` of the touched tables before and after.
 
