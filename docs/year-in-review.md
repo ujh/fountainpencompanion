@@ -516,9 +516,9 @@ A run by hand follows the table below like any other run, so it only generates a
 missing or was generated during the year. The 2025 cohort of the development copy covers the whole year
 and has no pending members (it was generated before the tracking existed), so
 `YearInReviewRollout.perform_async(2025)` alone releases and announces it at once without generating
-anything: the card goes to `public/spaces-dev/` and the post is published on the development blog,
-with unread statuses for every member once Sidekiq runs `AfterBlogPostPublished`. To try
-the generation, tracking and release on it, first move its cutoff into the year in a development
+anything: the card goes to the local `spaces` bucket (see Image storage) and the post is published on
+the development blog, with unread statuses for every member once Sidekiq runs `AfterBlogPostPublished`.
+To try the generation, tracking and release on it, first move its cutoff into the year in a development
 console, which keeps its id and its members' share settings:
 
 ```ruby
@@ -714,23 +714,38 @@ as their shares across the top (the page's generic family colours), and "fpc.ink
 ## Image storage
 
 Production disks are not kept across deploys, so nothing is written to `public/` there. `SpacesUpload`
-puts a file into the DigitalOcean Spaces bucket the blog images live in:
+puts a file into the DigitalOcean Spaces bucket the blog images live in. Each setting is the production
+value unless the environment overrides it:
 
-| Setting       | Value                                                                 |
-| ------------- | --------------------------------------------------------------------- |
-| Bucket        | `fpc`, region `nyc3`, endpoint `https://nyc3.digitaloceanspaces.com`  |
-| Public URL    | `https://fpc.nyc3.cdn.digitaloceanspaces.com/<key>` (the CDN)          |
-| Upload        | `public-read`, the given content type, `Cache-Control: public, max-age=31536000, immutable` |
-| Credentials   | `DO_SPACES_KEY` and `DO_SPACES_SECRET` from the environment only (Fly secrets in production) |
+| Setting     | Production value                                        | Override                            |
+| ----------- | ------------------------------------------------------- | ----------------------------------- |
+| Bucket      | `fpc`                                                   | `DO_SPACES_BUCKET`                  |
+| Endpoint    | `https://nyc3.digitaloceanspaces.com` (region `nyc3`)   | `DO_SPACES_ENDPOINT`                |
+| Public URL  | `https://fpc.nyc3.cdn.digitaloceanspaces.com` (the CDN) | `DO_SPACES_PUBLIC_URL`              |
+| Credentials | none (Fly secrets in production)                        | `DO_SPACES_KEY`, `DO_SPACES_SECRET` |
 
-`SpacesUpload.new(key:, body:, content_type:).perform` returns the public URL. The client sends
-checksums only where S3 requires them, as Spaces does not accept every checksum newer AWS SDKs add.
-Without both credentials:
+`SpacesUpload.new(key:, body:, content_type:).perform` uploads the file `public-read` with the given
+content type and `Cache-Control: public, max-age=31536000, immutable`, and returns
+`<public URL>/<key>`. The client sends checksums only where S3 requires them, as Spaces does not
+accept every checksum newer AWS SDKs add. With an endpoint override it addresses the bucket in the path
+(`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
+`SpacesUpload::MissingCredentials`, in every environment.
 
-- in production it raises `SpacesUpload::MissingCredentials`;
-- in development and test it writes the file to `public/spaces-dev/<key>` (ignored by git, served by
-  Rails in development) and returns its URL on the `action_mailer` host, for example
-  `http://app.fountainpencompanion.orb.local/spaces-dev/year-in-review/2025/community-<digest>.png`.
+In development `docker-compose up` starts a local S3 server in its place: the `spaces` service runs
+SeaweedFS (`chrislusf/seaweedfs`, `weed mini`, telemetry off) with its data in the `spaces_data`
+volume, creates the bucket `fpc` on start, and the one-shot `spaces-init` service then allows anonymous
+reads on it (`s3.anonymous.set -bucket fpc -access Read` through `weed shell`; anonymous writes and
+listings stay refused). Both steps are idempotent. `docker-compose.yml` gives the app, webpack and
+Sidekiq containers the development credentials, the endpoint `http://spaces:8333` and the public URL
+`http://spaces.fountainpencompanion.orb.local:8333/fpc`, the OrbStack host of the `spaces` container,
+so the browser loads the images the app uploaded, for example
+`http://spaces.fountainpencompanion.orb.local:8333/fpc/year-in-review/2025/community-<digest>.png`.
+Development goes through the same `aws-sdk-s3` client as production.
+
+The test suite never talks to it: CI has no S3 server, so `spec/support/spaces_upload.rb` removes the
+`DO_SPACES_*` variables when the suite boots and every spec that uploads passes or stubs an
+`Aws::S3::Client` with `stub_responses` (or stubs the request with WebMock). Locally the specs see the
+production defaults like on CI.
 
 The community card's key is `year-in-review/<year>/community-<digest>.png`, the digest being the first
 16 hex characters of the PNG's SHA-256, so a different image gets a different name and the long cache
