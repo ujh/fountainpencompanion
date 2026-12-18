@@ -50,6 +50,7 @@ class YearInReview::ShareCard
     sections = recap.share_data.to_h["sections"]
     return {} unless sections.is_a?(Hash)
 
+    sections = sections.except("rankings") unless recap.user.year_in_review_rankings?
     sections.transform_values { |cards| Array(cards).select { |card| card.is_a?(Hash) } }
   end
 

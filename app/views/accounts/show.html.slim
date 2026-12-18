@@ -18,6 +18,16 @@ div id="account" class="row"
 
       = f.input :blurb, wrapper: :vertical_form, input_html: { rows: "10", maxlength: User::MAX_BLURB_LENGTH }, hint: "This field allows styling through markdown", placeholder: "The contents of this field will show up on your public account page."
 
+      - if current_user.year_in_reviews.visible_to(current_user).exists?
+        div class="mb-3" id="year-in-review-rankings"
+          = hidden_field_tag "user[preferences][year_in_review_rankings]", "0", id: nil
+          div class="form-check"
+            = check_box_tag "user[preferences][year_in_review_rankings]", "1", current_user.year_in_review_rankings?, class: "form-check-input", id: "user_preferences_year_in_review_rankings"
+            label class="form-check-label" for="user_preferences_year_in_review_rankings" Show my Year in Review rankings
+          div class="form-text"
+            ' The "Top 10%" badges of your Year in Review and its share card. When they are hidden,
+            | nobody sees them, and your numbers still count in other members' rankings.
+
       div class="pt-2 mb-5"
         = f.button :button, "Save", class: "btn-success"
 

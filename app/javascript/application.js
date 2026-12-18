@@ -23,6 +23,7 @@ import "./src/review-submission";
 import setTimeZone from "./src/setTimeZone";
 import "./src/slim-select-init";
 import "./src/usage_records";
+import { setupShareImages } from "./src/year-in-review-share-image";
 import "./stylesheets/application.scss";
 
 Rails.start();
@@ -30,6 +31,7 @@ Rails.start();
 if ("detectTimeZone" in document.body.dataset) setTimeZone();
 setupCopyButtons();
 setupLineNameToggle();
+setupShareImages();
 
 [...document.querySelectorAll('[data-bs-toggle="tooltip"]')].map(
   (triggerEl) => new Tooltip(triggerEl)

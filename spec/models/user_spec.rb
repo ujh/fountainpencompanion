@@ -66,6 +66,19 @@ describe User do
     end
   end
 
+  describe "#year_in_review_rankings?" do
+    it "is on unless the member turned it off" do
+      expect(build(:user).year_in_review_rankings?).to be(true)
+      expect(
+        build(:user, preferences: { "year_in_review_rankings" => true })
+      ).to be_year_in_review_rankings
+      expect(build(:user, preferences: { "dashboard_widgets" => [] })).to be_year_in_review_rankings
+      expect(
+        build(:user, preferences: { "year_in_review_rankings" => false })
+      ).not_to be_year_in_review_rankings
+    end
+  end
+
   describe "time zone" do
     it "accepts IANA time zone identifiers" do
       expect(build(:user, time_zone: "America/Argentina/Buenos_Aires")).to be_valid

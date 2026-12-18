@@ -167,6 +167,19 @@ describe "Year in Review sharing" do
       expect(other_recap.reload.share_token).to be_present
     end
 
+    it "ignores a share parameter that is not a set of choices" do
+      recap = recap_for(share_options: { "pen" => false, "name" => true })
+      sign_in(user)
+
+      ["1", %w[published]].each do |share|
+        patch "/year_in_review/2025/share", params: { share: }
+
+        expect(response).to redirect_to("/year_in_review/2025#year-in-review-share")
+        expect(recap.reload.share_options).to eq("pen" => false, "name" => true)
+        expect(recap.share_token).to be_nil
+      end
+    end
+
     it "tells the member when the share card could not be saved" do
       recap_for
       sign_in(user)
@@ -262,6 +275,7 @@ describe "Year in Review sharing" do
       text = document.at_css("[data-section='share']").text.squish
       expect(text).to include("Show my name (Anonymous)")
       expect(text).to include("you show up as Anonymous")
+      expect(document.at_css("[data-section='share'] .form-text a")["href"]).to eq("/account")
     end
 
     it "has no pen toggle without a favourite pen" do
@@ -283,8 +297,10 @@ describe "Year in Review sharing" do
       expect(published.at_css("[data-copy-target='year-in-review-share-url']")).to be_present
       links = published.css("[data-share='links'] a").to_h { |link| [link.text, link["href"]] }
       expect(links["Open the share page"]).to eq(url)
-      expect(links["Image"]).to eq("/y/#{recap.share_token}.svg")
-      expect(links["Story image"]).to eq("/y/#{recap.share_token}.svg?size=story")
+      version = Rack::Utils.parse_query(URI(links["Image"]).query)["v"]
+      expect(version).to match(/\A\h{16}\z/)
+      expect(links["Image"]).to eq("/y/#{recap.share_token}.svg?v=#{version}")
+      expect(links["Story image"]).to eq("/y/#{recap.share_token}.svg?size=story&v=#{version}")
       text = "My 2025 in ink on Fountain Pen Companion: 123 days with ink and 45 fills"
       expect(links["Share on X"]).to eq(
         "https://twitter.com/intent/tweet?#{{ text:, url: }.to_query}"
@@ -296,10 +312,115 @@ describe "Year in Review sharing" do
         "https://www.reddit.com/submit?#{{ url:, title: text }.to_query}"
       )
       expect(published.at_css("#year-in-review-share-text").text).to eq("#{text} #{url}")
+      images = published.at_css("[data-share='images']")
+      expect(images["hidden"]).not_to be_nil
+      expect(images["data-share-text"]).to eq(text)
+      expect(images["data-share-url"]).to eq(url)
+      expect(
+        images
+          .css("button[data-share-image]")
+          .map do |button|
+            [
+              button.text,
+              button["data-share-image"],
+              button["data-src"],
+              button["data-width"],
+              button["data-height"],
+              button["data-filename"],
+              !button["hidden"].nil?
+            ]
+          end
+      ).to eq(
+        [
+          [
+            "Download image",
+            "download",
+            "/y/#{recap.share_token}.svg?v=#{version}",
+            "1200",
+            "630",
+            "fpc-2025.png",
+            false
+          ],
+          [
+            "Share image",
+            "share",
+            "/y/#{recap.share_token}.svg?v=#{version}",
+            "1200",
+            "630",
+            "fpc-2025.png",
+            true
+          ],
+          [
+            "Download story image",
+            "download",
+            "/y/#{recap.share_token}.svg?size=story&v=#{version}",
+            "1080",
+            "1920",
+            "fpc-2025-story.png",
+            false
+          ],
+          [
+            "Share story image",
+            "share",
+            "/y/#{recap.share_token}.svg?size=story&v=#{version}",
+            "1080",
+            "1920",
+            "fpc-2025-story.png",
+            true
+          ]
+        ]
+      )
+      expect(images.at_css("[data-share-image-status][role=status]")).to be_present
       expect(
         published.at_css("form[action='/year_in_review/2025/share'] input[name=_method]")["value"]
       ).to eq("delete")
       expect(document.at_css("button[name='share[published]']")).to be_nil
+    end
+
+    it "offers no images before publishing" do
+      recap_for
+
+      get "/year_in_review/2025"
+
+      expect(document.at_css("[data-share='images']")).to be_nil
+      expect(document.at_css("[data-share-image]")).to be_nil
+    end
+
+    it "points the images at a new address whenever what they show changes" do
+      published_recap
+      sources =
+        lambda do
+          get "/year_in_review/2025"
+          links =
+            document
+              .css("[data-share='links'] a")
+              .select { _1.text.match?(/\A(Story )?[Ii]mage\z/) }
+          [
+            *links.map { _1["href"] },
+            *document.css("[data-share-image]").map { _1["data-src"] }
+          ].uniq
+        end
+      versions = [sources.call, sources.call]
+
+      user.update!(name: "Hidden Name")
+      versions << sources.call
+      patch "/year_in_review/2025/share", params: { share: { name: "1" } }
+      versions << sources.call
+      user.update!(name: "Ink Friend")
+      versions << sources.call
+      patch "/year_in_review/2025/share", params: { share: { pen: "0" } }
+      versions << sources.call
+      put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
+      versions << sources.call
+      ink.update!(private: true)
+      versions << sources.call
+
+      expect(versions.map(&:size).uniq).to eq([2])
+      expect(versions.uniq.size).to eq(6)
+      expect(versions[1]).to eq(versions[0])
+      expect(versions[2]).to eq(versions[0])
+      get versions.last.first
+      expect(svg_text).not_to include("Shared Blue")
     end
   end
 
@@ -758,6 +879,84 @@ describe "Year in Review sharing" do
       expect(meta("og:description")).to eq(
         "2026 in ink on Fountain Pen Companion: 11 days with ink, 3 fills and 1 different ink."
       )
+    end
+  end
+
+  describe "ranking opt-out" do
+    def rankings_shown
+      get "/year_in_review/2025"
+      private_page = document
+      get "/y/#{@token}"
+      share_page = document
+      get "/y/#{@token}.svg"
+      landscape = svg_text
+      get "/y/#{@token}.svg", params: { size: "story" }
+      story = svg_text
+      {
+        private_page: private_page.css("[data-section='rankings'] [data-card='ranking']").size,
+        preview: private_page.css("[data-share='preview'] [data-card='ranking']").size,
+        share_page: share_page.css("[data-card='ranking']").size,
+        landscape: landscape.include?("Top 10% for fills"),
+        story: story.include?("Top 10% for fills")
+      }
+    end
+
+    it "hides the rankings everywhere once the member turns them off on the account page" do
+      recap =
+        published_recap(
+          data:
+            recap_data(
+              sections: {
+                "rankings" => [recap_card("ranking", "metric" => "fills", "bucket" => 10)]
+              }
+            )
+        ).reload
+      @token = recap.share_token
+      sign_in(user)
+      expect(rankings_shown).to eq(
+        private_page: 1,
+        preview: 1,
+        share_page: 1,
+        landscape: true,
+        story: true
+      )
+
+      put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
+
+      expect(response).to redirect_to("/account")
+      expect(user.reload.preferences).to eq("year_in_review_rankings" => false)
+      expect(rankings_shown).to eq(
+        private_page: 0,
+        preview: 0,
+        share_page: 0,
+        landscape: false,
+        story: false
+      )
+      get "/y/#{@token}"
+      expect(page_text).to include("Diamine Shared Blue")
+      expect(page_text).not_to include("Top 10%")
+      get "/y/#{@token}.svg"
+      expect(svg_text).to include("123", "days with ink", "Diamine Shared Blue")
+
+      put "/account", params: { user: { preferences: { year_in_review_rankings: "1" } } }
+
+      expect(user.reload.preferences).to eq("year_in_review_rankings" => true)
+      expect(rankings_shown).to eq(
+        private_page: 1,
+        preview: 1,
+        share_page: 1,
+        landscape: true,
+        story: true
+      )
+    end
+
+    it "keeps the opted out member's recap and the cohort's rankings as they were" do
+      recap = published_recap.reload
+      sign_in(user)
+
+      expect do
+        put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
+      end.not_to(change { [recap.reload.attributes, cohort.reload.attributes] })
     end
   end
 end

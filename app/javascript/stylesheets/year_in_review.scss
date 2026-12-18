@@ -333,6 +333,7 @@
   }
 
   &__actions,
+  &__images,
   &__links {
     display: flex;
     flex-wrap: wrap;
@@ -344,6 +345,10 @@
     padding-left: 0;
     list-style: none;
     gap: b.$spacer;
+  }
+
+  &__images {
+    margin-bottom: b.$spacer;
   }
 
   &__published {

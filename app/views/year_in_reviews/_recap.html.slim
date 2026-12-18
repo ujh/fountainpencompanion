@@ -5,13 +5,22 @@ div class="fpc-yir"
     ' It counts everything from 1 January #{cohort.year} up to
     = year_in_review_until(cohort)
     | .
+  - rankings = recap.user.year_in_review_rankings?
   - year_in_review_sections(recap.data).each do |key, title, cards|
-    section class="fpc-yir__section" id="year-in-review-#{key.dasherize}" data-section=key
-      h2 class="fpc-yir__section-title"= title
-      - if key == "rankings"
-        p class="fpc-yir__section-note"
-          ' Each ranking compares you with the members who used that feature in #{cohort.year}.
-          | No names, no rank numbers.
-      = render "year_in_reviews/cards", cards:, cohort:
+    - if key == "rankings" && !rankings
+      p class="fpc-yir__section-note" data-section="rankings-hidden"
+        ' Your rankings are hidden.
+        = link_to "Show them again", account_path(anchor: "year-in-review-rankings")
+        |  on your account page.
+    - else
+      section class="fpc-yir__section" id="year-in-review-#{key.dasherize}" data-section=key
+        h2 class="fpc-yir__section-title"= title
+        - if key == "rankings"
+          p class="fpc-yir__section-note"
+            ' Each ranking compares you with the members who used that feature in #{cohort.year}.
+            ' No names, no rank numbers. You can hide your rankings, here and on your share card,
+            = link_to "on your account page", account_path(anchor: "year-in-review-rankings")
+            | .
+        = render "year_in_reviews/cards", cards:, cohort:
   - if tips
     = render "year_in_reviews/tips", tips: tips
