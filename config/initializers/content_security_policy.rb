@@ -16,7 +16,7 @@ Rails.application.configure do
     policy.font_src :self, :data
     policy.img_src :self, :data, :https, :http
     policy.connect_src :self, "https://api.honeybadger.io", "https://in.getclicky.com", *hcaptcha
-    policy.frame_src(*hcaptcha)
+    policy.frame_src(*([:self] if Rails.env.development?), *hcaptcha)
     policy.report_uri "/csp-reports"
   end
 

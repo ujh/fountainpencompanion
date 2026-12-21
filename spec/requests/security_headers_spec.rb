@@ -24,6 +24,12 @@ describe "security headers" do
     expect(policy).to include("font-src 'self' data:")
   end
 
+  it "allows frames only from hCaptcha outside development" do
+    get "/"
+
+    expect(policy).to include("frame-src https://hcaptcha.com https://*.hcaptcha.com;")
+  end
+
   it "allows inline scripts only through a per-request nonce" do
     get "/"
     first_nonce = policy[/'nonce-([^']+)'/, 1]
