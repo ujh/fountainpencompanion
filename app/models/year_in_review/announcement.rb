@@ -55,48 +55,54 @@ class YearInReview::Announcement
   def inks
     top = helpers.year_in_review_top_inks(community)
     family = helpers.year_in_review_card_families(community["colours"]).first
-    highlights = [rising_ink, breakout_ink].compact
+    highlights = highlight_lines
     return [] if top.empty? && family.nil? && highlights.empty?
 
     [
       "## Inks of the year",
-      *ink_of_the_year(top),
       (highlights_intro if highlights.any?),
       *highlights,
+      *ink_of_the_year(top),
       colour_family(family),
       (colour_strip if family && image_url.present?)
     ].compact
   end
 
   def highlights_intro
-    "The most filled inks are the same long-time favourites almost every year, so two more " \
-      "inks stand out: the biggest climber among the inks already on FPC, and the best newcomer."
+    "The inks on the image are counted by the members who added them to their collection in " \
+      "#{year}:"
   end
 
-  def rising_ink
-    ink = helpers.year_in_review_rising_ink(community)
-    return unless ink && ink["members"].to_i.positive?
+  def highlight_lines
+    picked = helpers.year_in_review_card_highlights(community)
+    [
+      (most_added(picked["most_added"]) if picked["most_added"]),
+      (climber(picked["climber"]) if picked["climber"]),
+      (newcomer if picked["newcomer"])
+    ].compact
+  end
 
-    "**Biggest climber: #{markdown(ink["name"])}.** Already on FPC before #{year}, it was filled by " \
+  def most_added(ink)
+    "**Most added: #{markdown(ink["name"])}**, added by " \
+      "#{helpers.year_in_review_members(ink["members"])}."
+  end
+
+  def climber(ink)
+    "**Biggest climber: #{markdown(ink["name"])}.** Already on FPC before #{year}, it was added by " \
       "#{helpers.year_in_review_members(ink["members"])} this year, up from " \
       "#{ink["previous_members"].to_i} in #{year - 1}: no other ink gained as many."
   end
 
-  def breakout_ink
+  def newcomer
     ink = Array(community["breakout_inks"]).first
-    return unless ink.is_a?(Hash)
-
     if ink["release_line"].present?
       "**Best newcomer: #{markdown(ink["release_line"])}.** " \
-        "#{helpers.year_in_review_count(ink["ink_count"], "ink")} of this line were added to FPC " \
-        "for the first time in #{year}, and each is already in about " \
-        "#{helpers.year_in_review_count(ink["median_owners"], "collection")}."
-    elsif ink["name"].present?
+        "#{helpers.year_in_review_count(ink["ink_count"], "ink")} of this line were new to FPC in " \
+        "#{year}, each added by about #{helpers.year_in_review_members(ink["median_owners"])}."
+    else
       month = helpers.year_in_review_month(ink["first_added_on"])
-      "**Best newcomer: #{markdown(ink["name"])}.** New to FPC in #{month || year}, it is " \
-        "already in " \
-        "#{helpers.year_in_review_count(ink["owners"], "collection")}: no other ink added " \
-        "this year is in as many."
+      "**Best newcomer: #{markdown(ink["name"])}.** New to FPC in #{month || year}, it was added " \
+        "by #{helpers.year_in_review_members(ink["owners"])}: more than any other new ink."
     end
   end
 
@@ -104,7 +110,10 @@ class YearInReview::Announcement
     first, *rest = top.first(TOP_INKS)
     return [] unless first
 
-    lines = ["The most filled ink of #{year} is **#{markdown(first["name"])}**#{filled_by(first)}."]
+    lines = [
+      "Counted by fills instead, the most filled ink of #{year} is " \
+        "**#{markdown(first["name"])}**#{filled_by(first)}."
+    ]
     if rest.any?
       lines << "The rest of the top #{rest.size + 1}:"
       lines << rest.map { |ink| "- #{markdown(ink["name"])}#{filled_by(ink)}" }.join("\n")

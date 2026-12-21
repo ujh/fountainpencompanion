@@ -147,6 +147,7 @@ describe "Year in Review community page" do
           hero
           numbers
           top_inks
+          most_added_inks
           rising_inks
           breakout_inks
           colours
@@ -175,10 +176,14 @@ describe "Year in Review community page" do
         "The rest of the top 3 Sky Ink 184 members Copper Ink 170 members"
       )
       expect(section("top_inks").at_css("ol")["start"]).to eq("2")
+      expect(section_text("most_added_inks")).to include(
+        "Grape Ink 345 members Iced Coffee Ink 204 members",
+        "By members who added them to their collection in 2025."
+      )
       expect(section_text("rising_inks")).to include(
-        "Already on FPC before 2025, and filled by many more members than in 2024.",
+        "Already on FPC before 2025, and added by many more members than in 2024.",
         "Grape Ink 101 → 189 members Teal Ink 14 → 67 members",
-        "Members who filled them in 2024 and in 2025."
+        "Members who added them to their collection in 2024 and in 2025."
       )
       expect(section_text("breakout_inks")).to include(
         "Iced Coffee Ink In 204 collections. First added in April 2025.",
@@ -448,6 +453,7 @@ describe "Year in Review community page" do
       expect(links).to contain_exactly(
         ["Grape Ink", ink_path(ink.id)],
         ["Grape Ink", ink_path(ink.id)],
+        ["Grape Ink", ink_path(ink.id)],
         ["", ink_path(ink.id)],
         ["Kept Brand", brand_path(brand.id)],
         ["Demo Pen", pen_model_path(pen.id)],
@@ -474,7 +480,7 @@ describe "Year in Review community page" do
       expect(%w[width height].map { svg.root[_1] }).to eq(%w[1200 630])
       expect(svg.xpath("//text()").map(&:text).join(" ").squish).to include(
         "FPC 2025 in ink",
-        "Most filled Grape Ink"
+        "Most added Grape Ink"
       )
     end
 

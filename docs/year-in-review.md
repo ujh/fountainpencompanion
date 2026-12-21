@@ -271,7 +271,8 @@ Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing 
 | `numbers`                | `fills`, `usage_records`, `inks_added`, `pens_added`, `samples_finished`, `pens_rehomed`, `new_members`, each `{count, members}` |
 | `top_inks`               | Up to 10 inks by distinct members who filled them, then fills: `name`, `hex`, `macro_cluster_id`, `members`, `fills`; the first is the most filled ink |
 | `breakout_inks`          | Up to 10 inks first added to FPC in the window (oldest ink of a non-spam member in the cluster, private ones included), by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Three or more of one release line (brand and line, without a trailing `#NN`) fold into `{release_line, ink_count, owners, median_owners, hexes, first_added_on}` |
-| `rising_inks`            | Up to 10 inks not first added in the window (so never a breakout), filled by at least `named_item` members, by how many more members filled public copies than in the same span of the year before (the window moved back one year), then members: `name`, `hex`, `macro_cluster_id`, `members`, `previous_members`. The gain is absolute, so a few members cannot turn a rare ink into the biggest climber |
+| `most_added_inks`        | Up to 10 inks by the members in the base population who added a public copy in the window (new inks included), at least `named_item` of them: `name`, `hex`, `macro_cluster_id`, `members` |
+| `rising_inks`            | Up to 10 inks not first added in the window (so never a breakout), added by at least `named_item` members, by how many more members added a public copy than in the same span of the year before (the window moved back one year), then members: `name`, `hex`, `macro_cluster_id`, `members`, `previous_members`. The gain is absolute, so a few members cannot turn a rare ink into the biggest climber |
 | `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out); `swatches`: the 12 most filled inks |
 | `brands`                 | `top`: up to 10 brands by public fills (`share` of public clustered fills); `long_tail`: `share` of fills outside the 10 brands with the most owners before the year, and `brands_filled` |
 | `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
@@ -671,7 +672,8 @@ page never says "0":
 | `hero`                   | `hero`                                | Active members, fills, distinct inks filled                               |
 | `numbers`                | `numbers`                             | Each count with the members behind it                                     |
 | `top_inks`               | `top_inks`                            | "Most filled": the first (large swatch, members and fills), then the rest of the top 10 |
-| `rising_inks`            | `rising_inks`                         | "Biggest climbers": each with the members who filled it the year before and this year |
+| `most_added_inks`        | `most_added_inks`                     | "Most added": each with the members who added it |
+| `rising_inks`            | `rising_inks`                         | "Biggest climbers": each with the members who added it the year before and this year |
 | `breakout_inks`          | `breakout_inks`                       | "Best newcomers": name and owners; a folded release line as its name, ink count, median owners ("about N each") and its swatches |
 | `colours`                | `colours`                             | Family shares as bars in a generic colour per family; the swatch strip of the most filled inks |
 | `brands`                 | `brands`                              | Top brands with their share of fills; the long tail share and brands filled |
@@ -706,10 +708,11 @@ than HTML and SVG are a 404.
 `cohort.community` only, so it names no member: "FPC <year> in ink", the `hero` numbers (members busy
 with ink, fills, different inks filled; each only when stored and above zero), the inks and pens added
 (`numbers`, `year_in_review_card_added`) and the leading colour family with its share of fills at the
-top right, three columns under the numbers: "Most filled" (the first top ink), "Biggest climber" (the
-first of `rising_inks` that is not the most filled ink; `year_in_review_rising_ink`) and "Best newcomer"
-(the first of `breakout_inks`, a release line by its name and without a swatch;
-`year_in_review_breakout_ink`), each with a colour dot beside its label and its name wrapped onto a
+top right, three columns under the numbers, all counted by the members who added the ink to their
+collection (`year_in_review_card_highlights`, each ink at most once): "Best newcomer" (the first of
+`breakout_inks`, a release line by its name and without a swatch), "Most added" (the first of
+`most_added_inks` that is not the newcomer) and "Biggest climber" (the first of `rising_inks` that is
+neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name wrapped onto a
 second line, a strip of the colour families as wide
 as their shares across the top (the page's generic family colours), and "fpc.ink" with the FPC capybara
 beside it, as on the share images (`year_in_review_svg_capybara`).
@@ -833,10 +836,10 @@ is never published without its members being told:
 - the community card after it, `![title](image URL)`, so `BlogPost#first_image` makes it the blog
   post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
 - the `hero` sentence of the community page and the inks and pens added; under "Inks of the year" the
-  most filled ink and the rest of the top five with the members who filled them, then, when stored,
-  why two more inks stand out (the most filled inks are the same favourites almost every year), the
-  biggest climber with its members the year before and this year, and the best newcomer with the month
-  it was first added and its owners (a release line with its ink count and median owners); the leading
+  image's inks, as `year_in_review_card_highlights` picks them, with what they count: the members who
+  added them to their collection (the climber's the year before and this year, the newcomer's month it
+  was first added; a release line with its ink count and median owners); then, counted by fills, the
+  most filled ink and the rest of the top five with the members who filled them; the leading
   colour family, and the colour strip explained when the post has the image; the "Built by the community" counts
   with the catalogue edits total;
 - links to `/year_in_review/:year` ("see your <year> in ink", which takes each member to their own

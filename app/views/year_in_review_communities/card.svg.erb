@@ -2,12 +2,10 @@
 <%
   community = @cohort.community.to_h
   stats = year_in_review_card_stats(community["hero"])
-  ink = year_in_review_ink_of_the_year(community)
   families = year_in_review_card_families(community["colours"])
   family = families.first
-  breakout = year_in_review_breakout_ink(community)
-  rising = year_in_review_rising_ink(community)
-  highlights = [["Most filled", ink], ["Biggest climber", rising], ["Best newcomer", breakout]].select(&:last)
+  labels = { "most_added" => "Most added", "climber" => "Biggest climber", "newcomer" => "Best newcomer" }
+  highlights = year_in_review_card_highlights(community).map { |key, entry| [labels.fetch(key), entry] }
   added = year_in_review_card_added(community["numbers"])
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">

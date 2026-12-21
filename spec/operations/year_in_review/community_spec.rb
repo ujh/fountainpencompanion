@@ -242,17 +242,51 @@ describe YearInReview::Community do
     end
   end
 
+  describe "most added inks" do
+    def add_to(owners, cluster, at: Time.utc(2026, 5, 1), **attributes)
+      owners.each { |owner| clustered_ink(owner, cluster, at:, **attributes) }
+    end
+
+    it "ranks public inks, new ones included, by the members who added them in the window" do
+      popular = create(:macro_cluster, color: "#9a1c76")
+      fresh = create(:macro_cluster)
+      add_to(members(1), popular, at: Time.utc(2019, 1, 1))
+      twice = members(5)
+      add_to(twice, popular)
+      add_to(twice.first(1), popular, at: Time.utc(2026, 6, 1))
+      add_to(members(4), fresh)
+      add_to(members(1), fresh, at: Time.utc(2026, 11, 13))
+      add_to(members(3, spam: true), fresh)
+      add_to(members(3), fresh, private: true)
+
+      expect(community[:most_added_inks]).to eq(
+        [
+          { name: popular.name, hex: "#9a1c76", macro_cluster_id: popular.id, members: 5 },
+          { name: fresh.name, hex: fresh.color, macro_cluster_id: fresh.id, members: 4 }
+        ]
+      )
+    end
+  end
+
   describe "rising inks" do
-    it "ranks known inks by how many more members filled them than in the same part of the year before, then by members" do
-      riser = create(:macro_cluster, color: "#4f2799")
-      steady = create(:macro_cluster)
-      climber = create(:macro_cluster)
-      fill_cluster(members(5), riser)
-      fill_cluster(members(1), riser, on: Date.new(2025, 6, 1))
-      fill_cluster(members(1), riser, on: Date.new(2025, 11, 13))
-      fill_cluster(members(6), steady)
-      fill_cluster(members(6), steady, on: Date.new(2025, 6, 1))
-      fill_cluster(members(4), climber)
+    def add_to(owners, cluster, at: Time.utc(2026, 5, 1), **attributes)
+      owners.each { |owner| clustered_ink(owner, cluster, at:, **attributes) }
+    end
+
+    def known(cluster)
+      cluster.tap { add_to(members(1), _1, at: Time.utc(2019, 1, 1)) }
+    end
+
+    it "ranks known inks by how many more members added them than in the same part of the year before, then by members" do
+      riser = known(create(:macro_cluster, color: "#4f2799"))
+      steady = known(create(:macro_cluster))
+      climber = known(create(:macro_cluster))
+      add_to(members(5), riser)
+      add_to(members(1), riser, at: Time.utc(2025, 6, 1))
+      add_to(members(1), riser, at: Time.utc(2025, 11, 13))
+      add_to(members(6), steady)
+      add_to(members(6), steady, at: Time.utc(2025, 6, 1))
+      add_to(members(4), climber)
 
       expect(community[:rising_inks]).to eq(
         [
@@ -274,12 +308,11 @@ describe YearInReview::Community do
       )
     end
 
-    it "leaves out breakout inks, inks too few members filled and private fills" do
-      fresh = create(:macro_cluster)
-      fill_cluster(members(5), fresh, at: Time.utc(2026, 2, 1))
-      rare = create(:macro_cluster)
-      fill_cluster(members(3), rare)
-      fill_cluster(members(2), rare, private: true)
+    it "leaves out new inks, inks too few members added and private additions" do
+      add_to(members(5), create(:macro_cluster))
+      rare = known(create(:macro_cluster))
+      add_to(members(3), rare)
+      add_to(members(2), rare, private: true)
 
       expect(community[:rising_inks]).to eq([])
     end

@@ -45,6 +45,10 @@ module YearInReviewCommunityData
         community_ink("Sky Ink", ink_ids[1], "#1b75d9", members: 184, fills: 348),
         community_ink("Copper Ink", ink_ids[2], "#9d491e", members: 170, fills: 256)
       ],
+      "most_added_inks" => [
+        community_ink("Grape Ink", ink_ids[0], "#9a1c76", members: 345),
+        community_ink("Iced Coffee Ink", ink_ids[2], "#957e73", members: 204)
+      ],
       "rising_inks" => [
         community_ink("Grape Ink", ink_ids[0], "#9a1c76", members: 189, previous_members: 101),
         community_ink("Teal Ink", ink_ids[1], "#1f5f6b", members: 67, previous_members: 14)

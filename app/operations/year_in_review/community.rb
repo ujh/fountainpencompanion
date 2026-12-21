@@ -88,6 +88,7 @@ class YearInReview::Community
       hero:,
       numbers:,
       top_inks: ranked_inks.first(TOP_INKS),
+      most_added_inks:,
       breakout_inks:,
       rising_inks:,
       colours: {
@@ -215,12 +216,28 @@ class YearInReview::Community
       end
   end
 
+  def most_added_inks
+    adders = members_of(CollectedInk.arel_table[:user_id])
+    rows =
+      public_additions(population)
+        .group(macro_cluster_id)
+        .having(adders.gteq(threshold(:named_item)))
+        .order(adders.desc, macro_cluster_id.asc)
+        .limit(TOP_INKS)
+        .pluck(macro_cluster_id, adders)
+    clusters = MacroCluster.where(id: rows.map(&:first)).index_by(&:id)
+    rows.map { |id, count| ink_entry(clusters.fetch(id)).merge(members: count) }
+  end
+
   def rising_inks
-    current = members_by_cluster(public_clustered_fills).except(*first_added_on.keys)
+    current = adders_by_cluster(public_additions(population)).except(*first_added_on.keys)
     current = current.select { |_id, count| count >= threshold(:named_item) }
     return [] if current.empty?
 
-    previous = members_by_cluster(previous_fills.where(macro_cluster_id.in(current.keys)))
+    previous =
+      adders_by_cluster(
+        public_additions(previous_population).where(macro_cluster_id.in(current.keys))
+      )
     rows =
       current
         .map { |id, count| [id, count, previous.fetch(id, 0)] }
@@ -233,14 +250,24 @@ class YearInReview::Community
     end
   end
 
-  def members_by_cluster(fills)
-    fills.group(macro_cluster_id).pluck(macro_cluster_id, members_of).to_h
+  def adders_by_cluster(additions)
+    additions
+      .group(macro_cluster_id)
+      .pluck(macro_cluster_id, members_of(CollectedInk.arel_table[:user_id]))
+      .to_h
   end
 
-  def previous_fills
-    previous = YearInReview::Window.new(year: window.year - 1, cutoff_on: window.cutoff.prev_year)
-    self.class.public_clustered_fills(
-      YearInReview::Population.new(window: previous).events[:fills].relation
+  def public_additions(source)
+    source.events[:inks_added]
+      .relation
+      .joins(micro_cluster: :macro_cluster)
+      .where(private: false)
+      .where(MicroCluster.arel_table[:ignored].is_distinct_from(true))
+  end
+
+  def previous_population
+    YearInReview::Population.new(
+      window: YearInReview::Window.new(year: window.year - 1, cutoff_on: window.cutoff.prev_year)
     )
   end
 

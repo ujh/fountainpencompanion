@@ -39,20 +39,29 @@ describe YearInReview::Announcement do
     )
   end
 
-  it "has the headline numbers, what was added, the top inks, the biggest climber, the best newcomer, the leading colour family and counts of what members built" do
+  it "has the headline numbers, what was added, the image's inks, the most filled inks, the leading colour family and counts of what members built" do
     document = html
 
     expect(document.css("p").map { _1.text.squish }).to include(
       "In 2026, 2,712 members were busy on FPC and logged 43,908 fills with 5,416 different inks.",
-      "The most filled ink of 2026 is Grape Ink, filled by 189 members.",
       "Members added 120,147 inks and 31,869 pens to their collections.",
-      "Biggest climber: Teal Ink. Already on FPC before 2026, it was filled by 67 members this year, up from 14 in 2025: no other ink gained as many.",
-      "Best newcomer: Iced Coffee Ink. New to FPC in April 2025, it is already in 204 collections: no other ink added this year is in as many.",
+      "The inks on the image are counted by the members who added them to their collection in 2026:",
+      "Most added: Grape Ink, added by 345 members.",
+      "Biggest climber: Teal Ink. Already on FPC before 2026, it was added by 67 members this year, up from 14 in 2025: no other ink gained as many.",
+      "Best newcomer: Iced Coffee Ink. New to FPC in April 2025, it was added by 204 members: more than any other new ink.",
+      "Counted by fills instead, the most filled ink of 2026 is Grape Ink, filled by 189 members.",
       "The strip across the top of the image shows every colour family, each as wide as its share of fills.",
       "The rest of the top 3:",
       "Blue was the leading colour family, with 25.6% of fills."
     )
-    expect(document.at_css("p strong").text).to eq("Grape Ink")
+    expect(document.css("p strong").map(&:text)).to eq(
+      [
+        "Most added: Grape Ink",
+        "Biggest climber: Teal Ink.",
+        "Best newcomer: Iced Coffee Ink.",
+        "Grape Ink"
+      ]
+    )
     expect(document.css("h2").map(&:text)).to eq(
       ["Inks of the year", "Built by the community", "Your own year"]
     )
@@ -95,13 +104,15 @@ describe YearInReview::Announcement do
 
   it "shows ink names as they are, without markdown or HTML from them" do
     community = community_data
-    community["top_inks"][0]["name"] = "*Bold* [link](http://evil.example) <b>x</b> #1 \\ _y_"
+    community["most_added_inks"][0][
+      "name"
+    ] = "*Bold* [link](http://evil.example) <b>x</b> #1 \\ _y_"
     community["top_inks"][1]["name"] = "1. Listed"
 
     document = html(cohort.tap { _1.update!(community:) })
 
     expect(document.at_css("p strong").text).to eq(
-      "*Bold* [link](http://evil.example) <b>x</b> #1 \\ _y_"
+      "Most added: *Bold* [link](http://evil.example) <b>x</b> #1 \\ _y_"
     )
     expect(document.css("a").map(&:text)).not_to include("link")
     expect(document.css("b, em")).to be_empty
@@ -116,18 +127,18 @@ describe YearInReview::Announcement do
     paragraphs = html(cohort.tap { _1.update!(community:) }).css("p").map { _1.text.squish }
 
     expect(paragraphs).to include(
-      "Best newcomer: Advent Line 2025. 25 inks of this line were added to FPC for the first " \
-        "time in 2026, and each is already in about 83 collections."
+      "Best newcomer: Advent Line 2025. 25 inks of this line were new to FPC in 2026, each " \
+        "added by about 83 members."
     )
   end
 
-  it "explains the climber and the newcomer only when there is one" do
-    community = community_data.except("rising_inks", "breakout_inks")
+  it "explains the image's inks only when there are some" do
+    community = community_data.except("most_added_inks", "rising_inks", "breakout_inks")
 
     text = html(cohort.tap { _1.update!(community:) }).text
 
-    expect(text).to include("The most filled ink of 2026 is Grape Ink")
-    expect(text).not_to include("Biggest climber", "Best newcomer", "two more inks stand out")
+    expect(text).to include("the most filled ink of 2026 is Grape Ink")
+    expect(text).not_to include("Most added", "Biggest climber", "Best newcomer", "on the image")
   end
 
   it "lists at most the top five inks" do

@@ -18,7 +18,7 @@ describe YearInReview::CommunityCard do
     document.xpath("//*[@fill]").map { |node| node["fill"] }
   end
 
-  it "shows the year, the headline numbers, what was added, the leading colour family and the most filled ink, biggest climber and best newcomer" do
+  it "shows the year, the headline numbers, what was added, the leading colour family and the most added ink, biggest climber and best newcomer" do
     document = svg
 
     expect(document.root.name).to eq("svg")
@@ -34,7 +34,7 @@ describe YearInReview::CommunityCard do
       "120,147 inks added",
       "31,869 pens added",
       "Blue, 25.6% of fills",
-      "Most filled Grape Ink",
+      "Most added Grape Ink",
       "Biggest climber Teal Ink",
       "Best newcomer Iced Coffee Ink",
       "fpc.ink"
@@ -69,7 +69,7 @@ describe YearInReview::CommunityCard do
 
   it "escapes the ink name and keeps the image well-formed XML" do
     community = community_data
-    community["top_inks"][0]["name"] = "<Grape> & \"Ink\" 'x'\u0001\uFFFE"
+    community["most_added_inks"][0]["name"] = "<Grape> & \"Ink\" 'x'\u0001\uFFFE"
 
     raw = described_class.new(cohort.tap { _1.update!(community:) }).svg
 
@@ -79,7 +79,7 @@ describe YearInReview::CommunityCard do
 
   it "draws only six-digit hex colours and known colour families" do
     community = community_data
-    community["top_inks"][0]["hex"] = "red\"/><script>alert(1)</script>"
+    community["most_added_inks"][0]["hex"] = "red\"/><script>alert(1)</script>"
     community["colours"]["families"] = [
       { "family" => "mauve\"<x>", "share" => 0.5 },
       { "family" => "blue", "share" => 0.3 }
@@ -92,13 +92,13 @@ describe YearInReview::CommunityCard do
     )
     expect(document.xpath("//*[local-name()='script']")).to be_empty
     expect(fills(document)).to all(match(/\A#\h{6}\z/))
-    expect(text(document)).to include("Most filled Grape Ink", "Blue, 30% of fills")
+    expect(text(document)).to include("Most added Grape Ink", "Blue, 30% of fills")
     expect(text(document)).not_to include("mauve")
   end
 
   it "wraps a long ink name onto a second line and cuts only what does not fit there" do
     community = community_data
-    community["top_inks"][0]["name"] = "Very Long Ink Name " * 5
+    community["most_added_inks"][0]["name"] = "Very Long Ink Name " * 5
 
     document = svg(cohort.tap { _1.update!(community:) })
 
@@ -106,15 +106,28 @@ describe YearInReview::CommunityCard do
     expect(texts).to include("Very Long Ink Name Very", "Long Ink Name Very Lo...")
   end
 
-  it "skips a biggest climber that is the most filled ink, and leaves out a column it has nothing for" do
+  it "skips a biggest climber that is the most added ink, and leaves out a column it has nothing for" do
     community = community_data
     community["rising_inks"] = community["rising_inks"].first(1)
     community.delete("breakout_inks")
 
     document = svg(cohort.tap { _1.update!(community:) })
 
-    expect(text(document)).to include("Most filled Grape Ink")
+    expect(text(document)).to include("Most added Grape Ink")
     expect(text(document)).not_to include("Biggest climber", "Best newcomer")
+  end
+
+  it "shows the next most added ink when the most added one is the best newcomer" do
+    community = community_data
+    community["most_added_inks"] = community["most_added_inks"].reverse
+
+    document = svg(cohort.tap { _1.update!(community:) })
+
+    expect(text(document)).to include(
+      "Most added Grape Ink",
+      "Biggest climber Teal Ink",
+      "Best newcomer Iced Coffee Ink"
+    )
   end
 
   it "names a best newcomer release line without a swatch" do

@@ -33,11 +33,13 @@ describe YearInReviewCommunitiesHelper do
 
       expect(helper.year_in_review_breakout_ink({ "breakout_inks" => [ink, line] })).to eq(
         "name" => "Iced Coffee Ink",
-        "hex" => "#957e73"
+        "hex" => "#957e73",
+        "macro_cluster_id" => nil
       )
       expect(helper.year_in_review_breakout_ink({ "breakout_inks" => [line, ink] })).to eq(
         "name" => "Advent Line 2025",
-        "hex" => nil
+        "hex" => nil,
+        "macro_cluster_id" => nil
       )
     end
 
@@ -50,27 +52,34 @@ describe YearInReviewCommunitiesHelper do
     end
   end
 
-  describe "#year_in_review_rising_ink" do
-    let(:grape_rising) { grape.merge("macro_cluster_id" => 1) }
+  describe "#year_in_review_card_highlights" do
+    let(:grape_added) { grape.merge("macro_cluster_id" => 1) }
     let(:teal) { { "name" => "Teal Ink", "macro_cluster_id" => 2 } }
+    let(:fresh) { { "name" => "Fresh Ink", "hex" => "#957e73", "macro_cluster_id" => 3 } }
 
-    it "picks the first named climber that is not the most filled ink" do
+    it "picks the most added ink, the biggest climber and the best newcomer, each ink once" do
       community = {
-        "top_inks" => [grape_rising],
-        "rising_inks" => [{ "name" => "" }, grape_rising, teal]
+        "most_added_inks" => [{ "name" => "" }, fresh, grape_added],
+        "rising_inks" => [grape_added, teal],
+        "breakout_inks" => [fresh]
       }
 
-      expect(helper.year_in_review_rising_inks(community)).to eq([grape_rising, teal])
-      expect(helper.year_in_review_rising_ink(community)).to eq(teal)
+      expect(helper.year_in_review_most_added_inks(community)).to eq([fresh, grape_added])
+      expect(helper.year_in_review_rising_inks(community)).to eq([grape_added, teal])
+      expect(helper.year_in_review_card_highlights(community)).to eq(
+        "most_added" => grape_added,
+        "climber" => teal,
+        "newcomer" => fresh
+      )
     end
 
-    it "picks none when no climber is left" do
-      expect(helper.year_in_review_rising_ink({})).to be_nil
+    it "leaves out what it has nothing for" do
+      expect(helper.year_in_review_card_highlights({})).to eq({})
       expect(
-        helper.year_in_review_rising_ink(
-          { "top_inks" => [grape_rising], "rising_inks" => [grape_rising] }
+        helper.year_in_review_card_highlights(
+          { "most_added_inks" => [grape_added], "rising_inks" => [grape_added] }
         )
-      ).to be_nil
+      ).to eq("most_added" => grape_added)
     end
   end
 

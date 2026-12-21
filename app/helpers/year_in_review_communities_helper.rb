@@ -153,18 +153,35 @@ module YearInReviewCommunitiesHelper
     return unless ink.is_a?(Hash)
 
     name = ink["name"].presence || ink["release_line"].presence
-    { "name" => name, "hex" => (ink["hex"] unless ink["release_line"]) } if name
+    return unless name
+
+    line = ink["release_line"].present?
+    {
+      "name" => name,
+      "hex" => (ink["hex"] unless line),
+      "macro_cluster_id" => (ink["macro_cluster_id"] unless line)
+    }
+  end
+
+  def year_in_review_most_added_inks(community)
+    Array(community.to_h["most_added_inks"]).select { |ink| year_in_review_named_ink?(ink) }
   end
 
   def year_in_review_rising_inks(community)
     Array(community.to_h["rising_inks"]).select { |ink| year_in_review_named_ink?(ink) }
   end
 
-  def year_in_review_rising_ink(community)
-    top = year_in_review_ink_of_the_year(community)
-    year_in_review_rising_inks(community).find do |ink|
-      ink["macro_cluster_id"] != top&.dig("macro_cluster_id")
-    end
+  def year_in_review_card_highlights(community)
+    newcomer = year_in_review_breakout_ink(community)
+    taken = [newcomer&.dig("macro_cluster_id")].compact
+    most =
+      year_in_review_most_added_inks(community).find do |ink|
+        taken.exclude?(ink["macro_cluster_id"])
+      end
+    taken << most["macro_cluster_id"] if most
+    climber =
+      year_in_review_rising_inks(community).find { |ink| taken.exclude?(ink["macro_cluster_id"]) }
+    { "most_added" => most, "climber" => climber, "newcomer" => newcomer }.compact
   end
 
   def year_in_review_card_added(numbers)
