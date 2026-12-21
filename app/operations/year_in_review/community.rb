@@ -4,6 +4,7 @@ class YearInReview::Community
   SWATCHES = 12
   BREAKOUTS = 10
   RISING_INKS = 10
+  EARLIER_MEMBERS_OF_NEW_INK = 5
   LINE_FOLD_MIN = 3
   TOP_BRANDS = 10
   BIG_BRANDS = 10
@@ -206,11 +207,17 @@ class YearInReview::Community
   def first_added_on
     @first_added_on ||=
       begin
-        first_at = Arel::Nodes::Min.new([CollectedInk.arel_table[:created_at]])
+        inks = CollectedInk.arel_table
+        start = window.times.begin
+        earlier = Arel::Nodes::Case.new.when(inks[:created_at].lt(start)).then(inks[:user_id])
+        within = Arel::Nodes::Case.new.when(inks[:created_at].gteq(start)).then(inks[:created_at])
+        earlier_members = Arel::Nodes::Count.new([earlier], true)
+        first_at = Arel::Nodes::Min.new([within])
         YearInReview::Activity
           .clustered_inks
           .group(macro_cluster_id)
-          .having(first_at.gteq(window.times.begin).and(first_at.lt(window.times.end)))
+          .having(earlier_members.lt(EARLIER_MEMBERS_OF_NEW_INK))
+          .having(first_at.lt(window.times.end))
           .pluck(macro_cluster_id, first_at)
           .to_h { |id, at| [id, at.utc.to_date] }
       end

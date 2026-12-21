@@ -184,7 +184,7 @@ describe YearInReview::Community do
       new_ink(members(1), breakout, at: Time.utc(2026, 11, 13))
       new_ink(members(1, deletion_requested_at: Time.utc(2026, 10, 1)), breakout)
       new_ink(members(2), quiet)
-      new_ink(members(1), known, at: Time.utc(2025, 12, 31))
+      new_ink(members(5), known, at: Time.utc(2025, 12, 31))
       new_ink(members(3), known)
 
       expect(community[:breakout_inks]).to eq(
@@ -200,15 +200,26 @@ describe YearInReview::Community do
       )
     end
 
-    it "dates a new ink by its first add, private ones included, spam left out" do
-      cluster = create(:macro_cluster)
-      new_ink(members(1), cluster, at: Time.utc(2025, 6, 1), private: true)
-      new_ink(members(3), cluster)
+    it "counts an ink as new while fewer members than the limit added it before, private ones included, spam left out" do
+      stub_const("YearInReview::Community::EARLIER_MEMBERS_OF_NEW_INK", 2)
+      stray = create(:macro_cluster)
+      new_ink(members(1), stray, at: Time.utc(2023, 4, 9), private: true)
+      new_ink(members(3), stray, at: Time.utc(2026, 3, 4))
+      known = create(:macro_cluster)
+      new_ink(members(1), known, at: Time.utc(2025, 6, 1))
+      new_ink(members(1), known, at: Time.utc(2025, 6, 1), private: true)
+      new_ink(members(3), known)
       spammed = create(:macro_cluster)
-      new_ink(members(1, spam: true), spammed, at: Time.utc(2025, 6, 1))
+      new_ink(members(2, spam: true), spammed, at: Time.utc(2025, 6, 1))
       new_ink(members(3), spammed)
 
-      expect(community[:breakout_inks].map { |ink| ink[:macro_cluster_id] }).to eq([spammed.id])
+      breakout = community[:breakout_inks]
+
+      expect(breakout.map { |ink| ink[:macro_cluster_id] }).to contain_exactly(stray.id, spammed.id)
+      expect(breakout.find { |ink| ink[:macro_cluster_id] == stray.id }).to include(
+        owners: 3,
+        first_added_on: Date.new(2026, 3, 4)
+      )
     end
 
     it "folds three or more inks of one release line into one entry" do
@@ -274,7 +285,7 @@ describe YearInReview::Community do
     end
 
     def known(cluster)
-      cluster.tap { add_to(members(1), _1, at: Time.utc(2019, 1, 1)) }
+      cluster.tap { add_to(members(5), _1, at: Time.utc(2019, 1, 1)) }
     end
 
     it "ranks known inks by how many more members added them than in the same part of the year before, then by members" do
