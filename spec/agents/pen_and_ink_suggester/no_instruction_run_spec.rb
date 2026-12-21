@@ -144,7 +144,7 @@ RSpec.describe PenAndInkSuggester do
       expect(response).to eq(
         message:
           "- **Pen:** Pilot Custom 74, Smoke, plastic, gold, M\n" \
-            "- **Ink:** Pilot Kon-peki - bottle\n\n" \
+            "- **Ink:** Pilot Kon\\-peki \\- bottle\n\n" \
             "The **Pilot Prera** is great with this blue.",
         ink: ink.id,
         pen: pen.id,
@@ -239,7 +239,7 @@ RSpec.describe PenAndInkSuggester do
           pen_currently_inked: true,
           currently_inked_id: inking.id,
           currently_inked_note:
-            "_Currently inked with Sailor Yama\\*dori — empty and clean it first._"
+            "_Currently inked with Sailor Yama\\*dori — empty and clean it first\\._"
         )
       end
 
@@ -248,8 +248,8 @@ RSpec.describe PenAndInkSuggester do
 
         expect(response[:message]).to eq(
           "- **Pen:** Sailor 1911, Black, plastic, gold, F\n" \
-            "- **Ink:** Pilot Kon-peki - bottle\n\n" \
-            "_Currently inked with Sailor Yama\\*dori — empty and clean it first._\n\n" \
+            "- **Ink:** Pilot Kon\\-peki \\- bottle\n\n" \
+            "_Currently inked with Sailor Yama\\*dori — empty and clean it first\\._\n\n" \
             "A calm, wet blue."
         )
       end

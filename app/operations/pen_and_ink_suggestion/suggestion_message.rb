@@ -1,15 +1,10 @@
 class PenAndInkSuggestion::SuggestionMessage
-  MARKDOWN_SPECIAL = /([\\`*_\[\]<>])/
   SEPARATOR = "\n\n"
 
   attr_accessor :pen, :ink, :nib_profile, :notes, :reasoning
 
   def self.note_markdown(note)
-    "_#{escape(note)}_"
-  end
-
-  def self.escape(text)
-    text.to_s.squish.gsub(MARKDOWN_SPECIAL) { "\\#{::Regexp.last_match(1)}" }
+    "_#{FpcFormatter.escape_markdown(note)}_"
   end
 
   def initialize(pen:, ink:, nib_profile:, reasoning:, notes: [])
@@ -40,6 +35,6 @@ class PenAndInkSuggestion::SuggestionMessage
   end
 
   def escape(text)
-    self.class.escape(text)
+    FpcFormatter.escape_markdown(text)
   end
 end

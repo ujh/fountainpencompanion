@@ -1,6 +1,5 @@
 class YearInReview::Announcement
   TOP_INKS = 5
-  MARKDOWN_ESCAPED = /([\\.*_+\-`()\[\]{}#!:|"'$=<>])/
 
   attr_accessor :cohort, :image_url
 
@@ -106,7 +105,7 @@ class YearInReview::Announcement
   end
 
   def markdown(text)
-    text.to_s.squish.gsub(MARKDOWN_ESCAPED) { "\\#{$1}" }
+    FpcFormatter.escape_markdown(text)
   end
 
   def url_helpers = Rails.application.routes.url_helpers

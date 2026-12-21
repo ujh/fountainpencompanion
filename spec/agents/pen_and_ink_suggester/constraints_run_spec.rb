@@ -89,7 +89,9 @@ RSpec.describe PenAndInkSuggester do
 
     note = "You have no ink samples, so I picked from all your inks."
     expect(response).to include(pen: pen.id, ink: bottle.id)
-    expect(response[:message]).to include("_#{note}_")
+    expect(response[:message]).to include(
+      PenAndInkSuggestion::SuggestionMessage.note_markdown(note)
+    )
     expect(suggester.agent_log.extra_data).to include(
       "notes" => [note],
       "relaxations" => [

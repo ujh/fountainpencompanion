@@ -387,6 +387,31 @@ describe FpcFormatter do
     end
   end
 
+  describe ".escape_markdown" do
+    it "makes text render as typed, without markdown, HTML or kramdown extensions from it" do
+      [
+        "*Bold* __strong__ `code` [link](/evil) ![x](/x.png) <span>x</span>",
+        "<b>x</b> {::comment} {:.lead} $$x$$ a | b \\ \"quoted\" 'single' -- ... <<x>>",
+        "# Heading",
+        "1. Listed",
+        "- Bullet",
+        "+ Bullet",
+        ": Definition",
+        "> Quote"
+      ].each do |text|
+        html = Nokogiri.HTML(render(described_class.escape_markdown(text)))
+
+        expect(html.at_css("body").element_children.map(&:name)).to eq(%w[p])
+        expect(html.at_css("p").children.map(&:name)).to eq(%w[text])
+        expect(html.at_css("p").text).to eq(text)
+      end
+    end
+
+    it "puts text on one line" do
+      expect(described_class.escape_markdown(" Sky\n\n  Ink ")).to eq("Sky Ink")
+    end
+  end
+
   describe "regular markdown still renders" do
     it "renders headers, emphasis, lists, and links" do
       source = <<~MD

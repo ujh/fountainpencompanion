@@ -116,7 +116,9 @@ RSpec.describe PenAndInkSuggester do
     response, extra_data =
       suggest({ pen: { mentions: ["quillworth"] } }, pen: "Corvid Heron", ink: "Wrenfield Ember")
 
-    expect(response[:message]).to include("_#{not_found("quillworth")}_")
+    expect(response[:message]).to include(
+      PenAndInkSuggestion::SuggestionMessage.note_markdown(not_found("quillworth"))
+    )
     expect(extra_data["notes"]).to eq([not_found("quillworth")])
     expect(extra_data).not_to have_key("dropped_notes")
   end
@@ -129,7 +131,9 @@ RSpec.describe PenAndInkSuggester do
         ink: "Quillworth Harbour Fog"
       )
 
-    expect(response[:message]).to include("_#{not_found("Saltmarsh Grey")}_")
+    expect(response[:message]).to include(
+      PenAndInkSuggestion::SuggestionMessage.note_markdown(not_found("Saltmarsh Grey"))
+    )
     expect(response[:message]).not_to include(not_found("Moss Lagoon"))
     expect(extra_data).to include(
       "notes" => [not_found("Saltmarsh Grey")],

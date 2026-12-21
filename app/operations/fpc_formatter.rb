@@ -10,6 +10,11 @@ class FpcFormatter < Slodown::Formatter
   RENDER_TIMEOUT = 0.5
   RENDER_ERRORS = [Kramdown::Error, ArgumentError, SystemStackError, LoadError].freeze
   CACHE_EXPIRY = 4.weeks
+  MARKDOWN_SPECIAL = /([\\.*_+`<>()\[\]{}#!:|"'$=-])/
+
+  def self.escape_markdown(text)
+    text.to_s.squish.gsub(MARKDOWN_SPECIAL) { "\\#{::Regexp.last_match(1)}" }
+  end
 
   def self.render(source)
     options = { expires_in: CACHE_EXPIRY, skip_nil: true }
