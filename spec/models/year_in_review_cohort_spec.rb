@@ -1,6 +1,11 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe YearInReviewCohort do
+  include RSpec::Rails::MinitestAssertionAdapter
+  include ActiveSupport::Testing::Assertions
+  include ActiveRecord::Assertions::QueryAssertions
+
   it "is valid with a year, generation time and cutoff" do
     expect(build(:year_in_review_cohort)).to be_valid
   end
@@ -46,6 +51,110 @@ describe YearInReviewCohort do
       expect { cohort.released_at = Time.current }.to change(cohort, :released?).from(false).to(
         true
       )
+    end
+  end
+
+  describe "rankings" do
+    let(:cohort) do
+      create(
+        :year_in_review_cohort,
+        distributions: {
+          "fills" => {
+            "n" => 4,
+            "hist" => [[9, 2], [14, 1], [100, 1]]
+          },
+          "usage_days" => {
+            "n" => 0,
+            "hist" => []
+          }
+        }
+      ).reload
+    end
+
+    it "counts the share of people at or above a value, comparing values as numbers" do
+      expect(cohort.top_share(:fills, 100)).to eq(0.25)
+      expect(cohort.top_share(:fills, 14)).to eq(0.5)
+      expect(cohort.top_share("fills", 9)).to eq(1.0)
+    end
+
+    it "counts ties as at or above the value" do
+      expect(cohort.top_share(:fills, 9)).to eq(1.0)
+    end
+
+    it "looks up a value missing from the histogram" do
+      expect(cohort.top_share(:fills, 10)).to eq(0.5)
+      expect(cohort.top_share(:fills, 1)).to eq(1.0)
+      expect(cohort.top_share(:fills, 101)).to eq(0.0)
+    end
+
+    it "has no share for zero, for no value, for an empty distribution or a missing metric" do
+      expect(cohort.top_share(:fills, 0)).to be_nil
+      expect(cohort.top_share(:fills, nil)).to be_nil
+      expect(cohort.top_share(:usage_days, 5)).to be_nil
+      expect(cohort.top_share(:distinct_inks_filled, 5)).to be_nil
+    end
+
+    it "puts a share into the smallest bucket that holds it, and none below the top half" do
+      hist = [[1, 49], [2, 1], [3, 25], [4, 15], [5, 5], [6, 4], [7, 1]]
+      cohort.update!(distributions: { "fills" => { "n" => 100, "hist" => hist } })
+      cohort.reload
+
+      expect((1..7).map { |value| cohort.ranking_bucket(:fills, value) }).to eq(
+        [nil, nil, 50, 25, 10, 5, 1]
+      )
+    end
+
+    it "has no bucket where there is no share" do
+      expect(cohort.ranking_bucket(:fills, 0)).to be_nil
+      expect(cohort.ranking_bucket(:usage_days, 3)).to be_nil
+      expect(cohort.ranking_bucket(:distinct_inks_filled, 3)).to be_nil
+    end
+  end
+
+  describe "#existing_link_ids" do
+    it "returns the linked ids of the community page that still exist, in one query" do
+      ink = create(:macro_cluster)
+      deleted_ink = create(:macro_cluster)
+      brand = create(:brand_cluster, id: deleted_ink.id + 1)
+      pen = create(:pens_model, id: deleted_ink.id + 2)
+      cohort =
+        create(
+          :year_in_review_cohort,
+          community: {
+            "top_inks" => [
+              { "name" => "Ink", "macro_cluster_id" => ink.id },
+              { "name" => "Gone", "macro_cluster_id" => deleted_ink.id }
+            ],
+            "colours" => {
+              "swatches" => [{ "macro_cluster_id" => ink.id }]
+            },
+            "brands" => {
+              "top" => [{ "brand_cluster_id" => brand.id }]
+            },
+            "pens" => {
+              "top_models" => [{ "pens_model_id" => pen.id }]
+            }
+          }
+        ).reload
+      deleted_ink.destroy!
+
+      ids = nil
+      assert_queries_match(/SELECT/, count: 1) { ids = cohort.existing_link_ids }
+
+      expect(ids).to eq(
+        "macro_cluster_id" => Set[ink.id],
+        "brand_cluster_id" => Set[brand.id],
+        "pens_model_id" => Set[pen.id]
+      )
+    end
+
+    it "makes no query without links" do
+      cohort = create(:year_in_review_cohort, community: { "hero" => { "fills" => 3 } }).reload
+
+      ids = nil
+      assert_queries_match(/SELECT/, count: 0) { ids = cohort.existing_link_ids }
+
+      expect(ids.values).to all(be_empty)
     end
   end
 
