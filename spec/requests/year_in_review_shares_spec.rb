@@ -781,6 +781,7 @@ describe "Year in Review sharing" do
 
       get "/y/#{recap.share_token}"
       expect(meta("og:image")).to eq("http://www.example.com/images/year_in_review/community.png")
+      expect(meta("og:image:alt")).to eq("FPC in ink: the community's Year in Review")
 
       store_images(recap)
       get "/y/#{recap.share_token}"
@@ -792,6 +793,9 @@ describe "Year in Review sharing" do
       )
       expect(meta("og:image:width")).to eq("1200")
       expect(meta("og:image:height")).to eq("630")
+      expect(meta("og:image:alt")).to eq(
+        "2025 in ink on Fountain Pen Companion: 123 days with ink, 45 fills and 6 different inks."
+      )
     end
 
     it "never puts the member's Gravatar address or email hash into the share page" do

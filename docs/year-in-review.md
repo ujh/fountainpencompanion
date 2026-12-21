@@ -954,7 +954,8 @@ the "Not released yet" notice). The page has `<meta name="robots" content="noind
 the member only when they chose to, the description has up to three headline numbers (days with ink,
 fills, different inks, writing days, then collection and contribution counts; never an ink name), and
 `og:image` is the stored landscape PNG of the current link (its CDN URL,
-`year_in_review_share_og_image_url`), or the static image while none is stored. It reads the recap with its cohort and member in one query and
+`year_in_review_share_og_image_url`) with the description as its `og:image:alt`, or the static image
+with the community alt text while none is stored. It reads the recap with its cohort and member in one query and
 checks the inks with a second one.
 
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
