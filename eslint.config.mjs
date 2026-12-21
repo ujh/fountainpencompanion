@@ -30,7 +30,7 @@ export default [
     files: ["**/*.js", "**/*.jsx"]
   })),
   {
-    ignores: ["app/assets/builds/"]
+    ignores: ["app/assets/builds/", "tmp/bundle-test/"]
   },
   {
     ignores: ["coverage/"]

@@ -120,6 +120,13 @@ Filter by test name:
 docker-compose exec -T app pnpm test -t "test name"
 ```
 
+Production bundle smoke test (builds the minified bundle into `tmp/bundle-test/` and checks in jsdom that it
+mounts a React component; the dev build isn't minified, so minifier bugs only show here):
+
+```
+docker-compose exec -T app pnpm test:bundle
+```
+
 ## Linting & Formatting
 
 Run all linters (Prettier + ESLint):
@@ -320,7 +327,7 @@ Runs on PRs and on push to master (`review` only on PRs). Required for merging: 
 
 - **`.github/workflows/ci.yml`**:
   - **rspec (1)**, **rspec (2)**: the Rails test suite, split into two jobs by `spec/parallel_runtime_rspec.log`
-  - **jest**: linting + JS test suite (Vitest)
+  - **jest**: linting, the JS test suite (Vitest) and the production bundle smoke test
   - **docker-build**: verifies the production Docker image builds
   - **Deploy app**: deploys to Fly.io on master after rspec, jest and docker-build pass
 - **`.github/workflows/security.yml`**: **security** runs bundler-audit and Brakeman (see [Security Checks](#security-checks)); also weekly on master

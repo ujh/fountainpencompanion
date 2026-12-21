@@ -110,6 +110,8 @@ jobs:
         run: pnpm lint
       - name: Run tests
         run: pnpm test
+      - name: Run the production bundle smoke test
+        run: pnpm test:bundle
       - name: Report to CodeCov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:

@@ -80,6 +80,7 @@
     "eslint": "eslint .",
     "prettier": "prettier --check .",
     "prettier-fix": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:bundle": "NODE_ENV=production webpack --config webpack.config.js --output-path tmp/bundle-test && vitest run --config vitest.bundle.config.mjs"
   }
 }
