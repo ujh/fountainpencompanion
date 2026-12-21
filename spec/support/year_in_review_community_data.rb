@@ -40,14 +40,7 @@ module YearInReviewCommunityData
           owners: 204,
           first_added_on: "2025-04-10"
         ),
-        {
-          "release_line" => "Advent Line 2025",
-          "ink_count" => 25,
-          "owners" => 96,
-          "median_owners" => 83,
-          "hexes" => %w[#186a83 #4f2799 #564030],
-          "first_added_on" => "2025-09-25"
-        }
+        community_ink("Advent Ink 11", 9_004, "#186a83", owners: 96, first_added_on: "2025-09-25")
       ],
       "colours" => {
         "families" => [

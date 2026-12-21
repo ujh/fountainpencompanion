@@ -66,10 +66,7 @@ describe YearInReview::Announcement do
       [
         ["Grape Ink, added by 345 members", "Iced Coffee Ink, added by 204 members"],
         ["Grape Ink: 101 → 189 members", "Teal Ink: 14 → 67 members"],
-        [
-          "Iced Coffee Ink, added by 204 members",
-          "Advent Line 2025: 25 inks, each added by about 83 members"
-        ],
+        ["Iced Coffee Ink, added by 204 members", "Advent Ink 11, added by 96 members"],
         [
           "181 members made FPC better: reviews, ink and brand pages, loves and problem reports",
           "2,008 reviews added to ink pages by 47 members",

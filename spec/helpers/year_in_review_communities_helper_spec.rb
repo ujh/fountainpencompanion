@@ -3,29 +3,14 @@ require "rails_helper"
 describe YearInReviewCommunitiesHelper do
   let(:grape) { { "name" => "Grape Ink", "members" => 189 } }
 
-  describe "#year_in_review_breakout_ink" do
-    it "names the first breakout ink with its colour, or a release line without one" do
+  describe "#year_in_review_breakout_inks" do
+    it "keeps the stored inks with a name, in their order" do
       ink = { "name" => "Iced Coffee Ink", "hex" => "#957e73", "owners" => 204 }
-      line = { "release_line" => "Advent Line 2025", "hexes" => ["#186a83"], "owners" => 96 }
+      other = { "name" => "Advent Ink 11", "owners" => 96 }
+      community = { "breakout_inks" => ["broken", { "name" => "" }, ink, other] }
 
-      expect(helper.year_in_review_breakout_ink({ "breakout_inks" => [ink, line] })).to eq(
-        "name" => "Iced Coffee Ink",
-        "hex" => "#957e73",
-        "macro_cluster_id" => nil
-      )
-      expect(helper.year_in_review_breakout_ink({ "breakout_inks" => [line, ink] })).to eq(
-        "name" => "Advent Line 2025",
-        "hex" => nil,
-        "macro_cluster_id" => nil
-      )
-    end
-
-    it "names none without a stored, named first entry" do
-      expect(helper.year_in_review_breakout_ink({})).to be_nil
-      expect(helper.year_in_review_breakout_ink({ "breakout_inks" => ["broken"] })).to be_nil
-      expect(
-        helper.year_in_review_breakout_ink({ "breakout_inks" => [{ "name" => "" }] })
-      ).to be_nil
+      expect(helper.year_in_review_breakout_inks(community)).to eq([ink, other])
+      expect(helper.year_in_review_breakout_inks({})).to eq([])
     end
   end
 

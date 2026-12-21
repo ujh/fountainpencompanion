@@ -262,7 +262,7 @@ Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing 
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `hero`                   | `active_members` (eligible), `fills`, `distinct_inks_filled` (public macro clusters)                            |
 | `numbers`                | `fills`, `inks_added`, `pens_added`, each `{count, members}`                                                    |
-| `breakout_inks`          | Up to 10 inks new to FPC in the window: added in it, and by fewer than `EARLIER_MEMBERS_OF_NEW_INK` (5) non-spam members before it (private ones included), so a stray early entry does not make a new ink old; `first_added_on` is its first addition in the window; by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Three or more of one release line (brand and line, without a trailing `#NN`) fold into `{release_line, ink_count, owners, median_owners, hexes, first_added_on}` |
+| `breakout_inks`          | Up to 10 inks new to FPC in the window: added in it, and by fewer than `EARLIER_MEMBERS_OF_NEW_INK` (5) non-spam members before it (private ones included), so a stray early entry does not make a new ink old; `first_added_on` is its first addition in the window; by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Every entry is a single ink, also when several inks of one release line are new |
 | `most_added_inks`        | Up to 10 inks by the members in the base population who added a public copy in the window (new inks included), at least `named_item` of them: `name`, `hex`, `macro_cluster_id`, `members` |
 | `rising_inks`            | Up to 10 inks not first added in the window (so never a breakout), added by at least `named_item` members, by how many more members added a public copy than in the same span of the year before (the window moved back one year), then members: `name`, `hex`, `macro_cluster_id`, `members`, `previous_members`. The gain is absolute, so a few members cannot turn a rare ink into the biggest climber |
 | `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out) |
@@ -557,7 +557,7 @@ with ink, fills, different inks filled; each only when stored and above zero), t
 (`numbers`, `year_in_review_card_added`) and the leading colour family with its share of fills at the
 top right, three columns under the numbers, all counted by the members who added the ink to their
 collection (`year_in_review_card_highlights`, each ink at most once): "Best newcomer" (the first of
-`breakout_inks`, a release line by its name and without a swatch), "Most added" (the first of
+`breakout_inks`), "Most added" (the first of
 `most_added_inks` that is not the newcomer) and "Biggest climber" (the first of `rising_inks` that is
 neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name fitted into its column
 (`year_in_review_svg_fit`, below), a strip of the colour families as wide
@@ -692,8 +692,8 @@ is never published without its members being told:
 - the `hero` sentence and the inks and pens added;
 - "Inks of the year": the top five of each of the image's three measures, all counting the members who
   added the ink to their collection: "Most added" (`most_added_inks`), "Biggest climbers" (`rising_inks`,
-  with the members the year before and this year) and "Best newcomers" (`breakout_inks`, a release line
-  with its ink count and median owners);
+  with the members the year before and this year) and "Best newcomers" (`breakout_inks`, with
+  their owners);
 - "Colours": the leading colour family, and the colour strip explained when the post has the image;
 - "Built by the community": the counts (reviews added to ink pages, not review submissions) with the
   catalogue edits total.

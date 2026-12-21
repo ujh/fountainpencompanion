@@ -135,18 +135,6 @@ describe YearInReview::CommunityCard do
     )
   end
 
-  it "names a best newcomer release line without a swatch" do
-    community = community_data
-    community["breakout_inks"] = community["breakout_inks"].reverse
-
-    document = svg(cohort.tap { _1.update!(community:) })
-
-    expect(text(document)).to include("Best newcomer Advent Line 2025")
-    expect(document.xpath("//*[local-name()='circle']").map { _1["fill"] }).to eq(
-      %w[#9a1c76 #1f5f6b]
-    )
-  end
-
   it "leaves out what the community did not store" do
     empty = create(:year_in_review_cohort, year: 2027, community: {})
 

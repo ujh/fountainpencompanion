@@ -142,34 +142,28 @@ describe YearInReview::Community do
       )
     end
 
-    it "folds three or more inks of one release line into one entry" do
+    it "lists each ink of a release line on its own" do
       line =
         %w[#11 #12 #13].map.with_index do |number, index|
           create(
             :macro_cluster,
             brand_name: "Diamine",
             line_name: "Inkvent 2026 #{number}",
-            ink_name: "Ink #{index}",
-            color: "#00000#{index}"
+            ink_name: "Ink #{index}"
           )
         end
-      pair = Array.new(2) { create(:macro_cluster, brand_name: "Lamy", line_name: "Special") }
       new_ink(members(5), line[0], at: Time.utc(2026, 9, 26))
       new_ink(members(4), line[1], at: Time.utc(2026, 9, 25))
       new_ink(members(3), line[2], at: Time.utc(2026, 9, 27))
-      pair.each { |cluster| new_ink(members(3), cluster) }
 
       breakout = community[:breakout_inks]
 
-      expect(breakout.first).to eq(
-        release_line: "Diamine Inkvent 2026",
-        ink_count: 3,
-        owners: 5,
-        median_owners: 4,
-        hexes: %w[#000000 #000001 #000002],
-        first_added_on: Date.new(2026, 9, 25)
+      expect(breakout.map { |ink| [ink[:macro_cluster_id], ink[:owners]] }).to eq(
+        [[line[0].id, 5], [line[1].id, 4], [line[2].id, 3]]
       )
-      expect(breakout.drop(1).map { |ink| ink[:macro_cluster_id] }).to match_array(pair.map(&:id))
+      expect(breakout.flat_map(&:keys).uniq).to match_array(
+        %i[name hex macro_cluster_id owners first_added_on]
+      )
     end
   end
 

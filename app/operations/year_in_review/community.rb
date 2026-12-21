@@ -4,8 +4,6 @@ class YearInReview::Community
   BREAKOUTS = 10
   RISING_INKS = 10
   EARLIER_MEMBERS_OF_NEW_INK = 5
-  LINE_FOLD_MIN = 3
-  LINE_NUMBER = /\s*#\d+\z/
 
   attr_accessor :window, :activity
 
@@ -153,12 +151,11 @@ class YearInReview::Community
     first_added = first_added_on
     owners = owners_by_cutoff(first_added.keys)
     clusters = MacroCluster.where(id: owners.keys).index_by(&:id)
-    entries =
-      owners.map do |id, owner_count|
+    owners
+      .map do |id, owner_count|
         ink_entry(clusters.fetch(id)).merge(owners: owner_count, first_added_on: first_added[id])
       end
-    fold_release_lines(entries, clusters)
-      .sort_by { |entry| [-entry[:owners], entry[:name] || entry[:release_line]] }
+      .sort_by { |entry| [-entry[:owners], entry[:name]] }
       .first(BREAKOUTS)
   end
 
@@ -249,31 +246,6 @@ class YearInReview::Community
       .having(owners.gteq(threshold(:breakout_owners)))
       .pluck(macro_cluster_id, owners)
       .to_h
-  end
-
-  def fold_release_lines(entries, clusters)
-    entries
-      .group_by { |entry| release_line(clusters.fetch(entry[:macro_cluster_id])) }
-      .flat_map do |line, inks|
-        next inks if line.nil? || inks.size < LINE_FOLD_MIN
-
-        owners = inks.map { |ink| ink[:owners] }.sort
-        [
-          {
-            release_line: line,
-            ink_count: inks.size,
-            owners: owners.last,
-            median_owners: owners[owners.size / 2],
-            hexes: inks.sort_by { |ink| -ink[:owners] }.filter_map { |ink| ink[:hex] },
-            first_added_on: inks.map { |ink| ink[:first_added_on] }.min
-          }
-        ]
-      end
-  end
-
-  def release_line(cluster)
-    line = cluster.line_name.to_s.sub(LINE_NUMBER, "").strip
-    "#{cluster.brand_name} #{line}" if line.present?
   end
 
   def colour_families

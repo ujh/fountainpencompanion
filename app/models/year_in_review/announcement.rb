@@ -92,20 +92,14 @@ class YearInReview::Announcement
   end
 
   def newcomers
-    inks = Array(community["breakout_inks"]).select { |ink| ink.is_a?(Hash) }
-    lines = inks.filter_map { |ink| newcomer_line(ink) }.first(TOP_INKS)
-    return if lines.empty?
+    inks = helpers.year_in_review_breakout_inks(community).first(TOP_INKS)
+    return if inks.empty?
 
-    ["### Best newcomers", "Inks new to FPC in #{year}:", lines.join("\n")]
-  end
-
-  def newcomer_line(ink)
-    if ink["release_line"].present?
-      "- #{markdown(ink["release_line"])}: #{helpers.year_in_review_count(ink["ink_count"], "ink")}, " \
-        "each added by about #{members(ink["median_owners"])}"
-    elsif ink["name"].present?
-      "- #{markdown(ink["name"])}, added by #{members(ink["owners"])}"
-    end
+    [
+      "### Best newcomers",
+      "Inks new to FPC in #{year}:",
+      inks.map { |ink| "- #{markdown(ink["name"])}, added by #{members(ink["owners"])}" }.join("\n")
+    ]
   end
 
   def members(count) = helpers.year_in_review_members(count)

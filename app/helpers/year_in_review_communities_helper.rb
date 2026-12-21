@@ -90,19 +90,8 @@ module YearInReviewCommunitiesHelper
     "#{sentence}."
   end
 
-  def year_in_review_breakout_ink(community)
-    ink = Array(community.to_h["breakout_inks"]).first
-    return unless ink.is_a?(Hash)
-
-    name = ink["name"].presence || ink["release_line"].presence
-    return unless name
-
-    line = ink["release_line"].present?
-    {
-      "name" => name,
-      "hex" => (ink["hex"] unless line),
-      "macro_cluster_id" => (ink["macro_cluster_id"] unless line)
-    }
+  def year_in_review_breakout_inks(community)
+    Array(community.to_h["breakout_inks"]).select { |ink| year_in_review_named_ink?(ink) }
   end
 
   def year_in_review_most_added_inks(community)
@@ -114,7 +103,7 @@ module YearInReviewCommunitiesHelper
   end
 
   def year_in_review_card_highlights(community)
-    newcomer = year_in_review_breakout_ink(community)
+    newcomer = year_in_review_breakout_inks(community).first
     taken = [newcomer&.dig("macro_cluster_id")].compact
     most =
       year_in_review_most_added_inks(community).find do |ink|
