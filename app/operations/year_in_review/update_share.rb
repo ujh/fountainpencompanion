@@ -39,7 +39,7 @@ class YearInReview::UpdateShare
   end
 
   def refresh_share_images
-    return unless recap.share_token || recap.share_images.present?
+    return unless recap.share_token || recap.saved_change_to_share_token?
 
     RefreshYearInReviewShareImages.perform_async(recap.id)
   end

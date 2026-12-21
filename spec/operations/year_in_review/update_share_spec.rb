@@ -155,6 +155,24 @@ describe YearInReview::UpdateShare do
       expect(refreshed).to eq([[recap.id]])
     end
 
+    it "deletes them when sharing stops, even when they were stored after the recap was loaded" do
+      update(published: "1")
+      Sidekiq::Worker.clear_all
+      loaded = YearInReview.find(recap.id)
+      YearInReview.where(id: recap.id).update_all(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          }
+        }
+      )
+
+      described_class.new(loaded, published: "0").perform
+
+      expect(refreshed).to eq([[recap.id]])
+    end
+
     it "renders nothing for a recap that is not published and has no images" do
       update(name: "1", pen: "0")
       update(published: "0")
