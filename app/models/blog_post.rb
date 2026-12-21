@@ -1,4 +1,5 @@
 class BlogPost < ApplicationRecord
+  has_one :year_in_review_cohort, dependent: :restrict_with_error
   has_many :reading_statuses, dependent: :destroy
 
   scope :published, -> { where.not(published_at: nil) }

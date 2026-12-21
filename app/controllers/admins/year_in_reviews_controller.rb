@@ -3,15 +3,20 @@ class Admins::YearInReviewsController < Admins::BaseController
 
   def index
     @cohorts =
-      YearInReviewCohort.select(
-        :id,
-        :year,
-        :generated_at,
-        :cutoff_on,
-        :released_at,
-        :user_count,
-        :pending_user_ids
-      ).order(year: :desc)
+      YearInReviewCohort
+        .select(
+          :id,
+          :year,
+          :generated_at,
+          :cutoff_on,
+          :released_at,
+          :user_count,
+          :pending_user_ids,
+          :community_image_url,
+          :blog_post_id
+        )
+        .includes(:blog_post)
+        .order(year: :desc)
     @profile_counts = YearInReview.group(:year_in_review_cohort_id, :profile).count
     @samples =
       YearInReview

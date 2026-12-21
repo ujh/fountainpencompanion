@@ -16,6 +16,11 @@ x-rails: &rails
     REDIS_CACHE_URL: redis://redis:6379/1
     REDIS_PROVIDER: REDIS_URL
     REDIS_URL: redis://redis:6379/0
+    DO_SPACES_BUCKET: fpc
+    DO_SPACES_ENDPOINT: http://spaces:8333
+    DO_SPACES_KEY: fpc-dev
+    DO_SPACES_PUBLIC_URL: https://spaces.fountainpencompanion.orb.local/fpc
+    DO_SPACES_SECRET: fpc-dev-secret
   env_file:
     - path: ./.env
       required: true
@@ -25,6 +30,7 @@ x-rails: &rails
   depends_on:
     - postgres
     - redis
+    - spaces
   volumes:
     - .:/app
     - gem_cache:/usr/local/bundle
@@ -46,6 +52,29 @@ services:
       - redis_data:/data:cached
     ports:
       - 6379:6379
+  spaces:
+    image: chrislusf/seaweedfs:4.58
+    command: mini -dir=/data -master.telemetry=false
+    labels:
+      dev.orbstack.http-port: 8333
+    environment:
+      AWS_ACCESS_KEY_ID: fpc-dev
+      AWS_SECRET_ACCESS_KEY: fpc-dev-secret
+      S3_BUCKET: fpc
+    volumes:
+      - spaces_data:/data
+  spaces-init:
+    image: chrislusf/seaweedfs:4.58
+    entrypoint: /bin/sh
+    command:
+      - -c
+      - |
+        until echo "s3.anonymous.set -bucket fpc -access Read" |
+          weed shell -master=spaces:9333 | grep -q "to: Read"; do
+          sleep 2
+        done
+    depends_on:
+      - spaces
   app:
     <<: *rails
     command: bundle exec puma
@@ -62,3 +91,4 @@ volumes:
   gem_cache:
   postgres18_data:
   redis_data:
+  spaces_data:

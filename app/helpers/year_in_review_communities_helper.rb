@@ -137,9 +137,20 @@ module YearInReviewCommunitiesHelper
     "#{sentence}."
   end
 
+  def year_in_review_top_inks(community)
+    inks = Array(community.to_h["top_inks"])
+    return [] unless year_in_review_named_ink?(inks.first)
+
+    inks.select { |ink| year_in_review_named_ink?(ink) }
+  end
+
+  def year_in_review_ink_of_the_year(community)
+    year_in_review_top_inks(community).first
+  end
+
   def year_in_review_community_description(cohort)
     community = cohort.community.to_h
-    ink = Array(community["top_inks"]).first
+    ink = year_in_review_ink_of_the_year(community)
     [
       year_in_review_hero_sentence(cohort.year, community["hero"]),
       ("Ink of the year: #{ink["name"]}." if ink),
@@ -149,6 +160,36 @@ module YearInReviewCommunitiesHelper
 
   def year_in_review_og_image_url
     "#{request.base_url}/images/year_in_review/community.png"
+  end
+
+  def year_in_review_community_og_image_url(cohort)
+    cohort.community_image_url.presence || year_in_review_og_image_url
+  end
+
+  def year_in_review_card_stats(hero)
+    hero = hero.to_h
+    YEAR_IN_REVIEW_HERO.filter_map do |key, label|
+      count = hero[key].to_i
+      [number_with_delimiter(count), label] if count.positive?
+    end
+  end
+
+  def year_in_review_card_families(colours)
+    Array(colours.to_h["families"]).select do |family|
+      family.is_a?(Hash) && YEAR_IN_REVIEW_FAMILY_COLOURS.key?(family["family"]) &&
+        family["share"].to_f.positive?
+    end
+  end
+
+  def year_in_review_family_strip(families, width)
+    total = families.sum { |family| family["share"].to_f }
+    left = 0.0
+    families.map do |family|
+      span = width * family["share"].to_f / total
+      strip = [left.round(2), span.round(2) + 0.5, YEAR_IN_REVIEW_FAMILY_COLOURS[family["family"]]]
+      left += span
+      strip
+    end
   end
 
   def year_in_review_trend_bars(years, values)
@@ -189,5 +230,11 @@ module YearInReviewCommunitiesHelper
 
   def year_in_review_weekday_bars(shares)
     YEAR_IN_REVIEW_WEEKDAYS.filter_map { |day| [day, shares[day]] if shares.to_h.key?(day) }
+  end
+
+  private
+
+  def year_in_review_named_ink?(ink)
+    ink.is_a?(Hash) && ink["name"].present?
   end
 end

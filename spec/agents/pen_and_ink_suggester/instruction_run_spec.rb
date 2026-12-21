@@ -216,7 +216,7 @@ RSpec.describe PenAndInkSuggester do
           currently_inked_id: inking.id
         )
         expect(response[:message]).to include(
-          "_Currently inked with Pilot Iroshizuku Kon-peki — empty and clean it first._"
+          "_Currently inked with Pilot Iroshizuku Kon\\-peki — empty and clean it first\\._"
         )
         expect(user_message).to include("currently inked with Pilot Iroshizuku Kon-peki")
       end
@@ -241,7 +241,9 @@ RSpec.describe PenAndInkSuggester do
         note =
           "I couldn't find \"Asvine V-128\" in your collection, so I went with the closest: " \
             "Asvine V126."
-        expect(response[:message]).to include("_#{note}_")
+        expect(response[:message]).to include(
+          PenAndInkSuggestion::SuggestionMessage.note_markdown(note)
+        )
         expect(user_message).to include("SERVER NOTES (already shown): #{note}")
         expect(suggester.agent_log.extra_data["notes"]).to eq([note])
       end

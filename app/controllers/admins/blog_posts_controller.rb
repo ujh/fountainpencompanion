@@ -33,16 +33,21 @@ class Admins::BlogPostsController < Admins::BaseController
 
   def destroy
     @blog_post = BlogPost.find(params[:id])
-    @blog_post.destroy!
-    flash[:notice] = "blog post successfully deleted"
+    if @blog_post.destroy
+      flash[:notice] = "blog post successfully deleted"
+    else
+      flash[:alert] = "Blog post was not deleted: #{@blog_post.errors.full_messages.to_sentence}"
+    end
     redirect_to admins_blog_posts_path
   end
 
   def publish
     @blog_post = BlogPost.find(params[:id])
-    @blog_post.touch(:published_at)
-    AfterBlogPostPublished.perform_async(@blog_post.id)
-    flash[:notice] = "Blog post successfully published"
+    if PublishBlogPost.new(@blog_post).perform
+      flash[:notice] = "Blog post successfully published"
+    else
+      flash[:alert] = "Blog post was already published"
+    end
     redirect_to admins_blog_posts_path
   end
 
