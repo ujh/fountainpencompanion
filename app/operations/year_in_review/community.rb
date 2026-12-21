@@ -3,6 +3,7 @@ class YearInReview::Community
   TOP_INKS = 10
   SWATCHES = 12
   BREAKOUTS = 10
+  RISING_INKS = 10
   LINE_FOLD_MIN = 3
   TOP_BRANDS = 10
   BIG_BRANDS = 10
@@ -88,6 +89,7 @@ class YearInReview::Community
       numbers:,
       top_inks: ranked_inks.first(TOP_INKS),
       breakout_inks:,
+      rising_inks:,
       colours: {
         families: colour_families,
         swatches:
@@ -201,13 +203,45 @@ class YearInReview::Community
   end
 
   def first_added_on
-    first_at = Arel::Nodes::Min.new([CollectedInk.arel_table[:created_at]])
-    YearInReview::Activity
-      .clustered_inks
-      .group(macro_cluster_id)
-      .having(first_at.gteq(window.times.begin).and(first_at.lt(window.times.end)))
-      .pluck(macro_cluster_id, first_at)
-      .to_h { |id, at| [id, at.utc.to_date] }
+    @first_added_on ||=
+      begin
+        first_at = Arel::Nodes::Min.new([CollectedInk.arel_table[:created_at]])
+        YearInReview::Activity
+          .clustered_inks
+          .group(macro_cluster_id)
+          .having(first_at.gteq(window.times.begin).and(first_at.lt(window.times.end)))
+          .pluck(macro_cluster_id, first_at)
+          .to_h { |id, at| [id, at.utc.to_date] }
+      end
+  end
+
+  def rising_inks
+    current = members_by_cluster(public_clustered_fills).except(*first_added_on.keys)
+    current = current.select { |_id, count| count >= threshold(:named_item) }
+    return [] if current.empty?
+
+    previous = members_by_cluster(previous_fills.where(macro_cluster_id.in(current.keys)))
+    rows =
+      current
+        .map { |id, count| [id, count, previous.fetch(id, 0)] }
+        .select { |_id, count, before| count > before }
+        .sort_by { |id, count, before| [before - count, -count, id] }
+        .first(RISING_INKS)
+    clusters = MacroCluster.where(id: rows.map(&:first)).index_by(&:id)
+    rows.map do |id, count, before|
+      ink_entry(clusters.fetch(id)).merge(members: count, previous_members: before)
+    end
+  end
+
+  def members_by_cluster(fills)
+    fills.group(macro_cluster_id).pluck(macro_cluster_id, members_of).to_h
+  end
+
+  def previous_fills
+    previous = YearInReview::Window.new(year: window.year - 1, cutoff_on: window.cutoff.prev_year)
+    self.class.public_clustered_fills(
+      YearInReview::Population.new(window: previous).events[:fills].relation
+    )
   end
 
   def owners_by_cutoff(cluster_ids)

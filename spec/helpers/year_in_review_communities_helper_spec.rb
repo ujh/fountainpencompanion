@@ -50,6 +50,30 @@ describe YearInReviewCommunitiesHelper do
     end
   end
 
+  describe "#year_in_review_rising_ink" do
+    let(:grape_rising) { grape.merge("macro_cluster_id" => 1) }
+    let(:teal) { { "name" => "Teal Ink", "macro_cluster_id" => 2 } }
+
+    it "picks the first named climber that is not the most filled ink" do
+      community = {
+        "top_inks" => [grape_rising],
+        "rising_inks" => [{ "name" => "" }, grape_rising, teal]
+      }
+
+      expect(helper.year_in_review_rising_inks(community)).to eq([grape_rising, teal])
+      expect(helper.year_in_review_rising_ink(community)).to eq(teal)
+    end
+
+    it "picks none when no climber is left" do
+      expect(helper.year_in_review_rising_ink({})).to be_nil
+      expect(
+        helper.year_in_review_rising_ink(
+          { "top_inks" => [grape_rising], "rising_inks" => [grape_rising] }
+        )
+      ).to be_nil
+    end
+  end
+
   describe "#year_in_review_card_added" do
     it "counts the inks and pens added, leaving out what was not stored or is zero" do
       numbers = { "inks_added" => { "count" => 120_147 }, "pens_added" => { "count" => 1 } }

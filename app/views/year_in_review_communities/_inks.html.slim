@@ -1,7 +1,7 @@
 - ink_of_the_year = top_inks.first
 - if ink_of_the_year
   section class="fpc-yir__section" id="year-in-review-ink-of-the-year" data-section="top_inks"
-    h2 class="fpc-yir__section-title" Ink of the year
+    h2 class="fpc-yir__section-title" Most filled
     div class="fpc-yir__cards"
       article class="card fpc-yir-card fpc-yir-ink-of-the-year" data-card="ink_of_the_year"
         div class="card-body"
@@ -26,9 +26,26 @@
                   span class="fpc-yir-ink__name"= year_in_review_link(ink, "macro_cluster_id", link_ids)
                   span class="fpc-yir-list__aside"=< year_in_review_members(ink["members"])
             p class="fpc-yir-card__aside mb-0" By members who filled them.
+- if rising_inks.any?
+  section class="fpc-yir__section" id="year-in-review-rising-inks" data-section="rising_inks"
+    h2 class="fpc-yir__section-title" Biggest climbers
+    p class="fpc-yir__section-note"
+      | Already on FPC before #{year}, and filled by many more members than in #{year - 1}.
+    div class="fpc-yir__cards"
+      article class="card fpc-yir-card" data-card="rising_inks"
+        div class="card-body"
+          ol class="fpc-yir-list"
+            - rising_inks.each do |ink|
+              li
+                - style = year_in_review_swatch_style(ink["hex"])
+                - if style
+                  span class="fpc-yir-swatch fpc-yir-swatch--dot" style=style aria-hidden="true"
+                span class="fpc-yir-ink__name"= year_in_review_link(ink, "macro_cluster_id", link_ids)
+                span class="fpc-yir-list__aside"=< "#{number_with_delimiter(ink["previous_members"].to_i)} → #{year_in_review_members(ink["members"])}"
+          p class="fpc-yir-card__aside mb-0" Members who filled them in #{year - 1} and in #{year}.
 - if breakout_inks.any?
   section class="fpc-yir__section" id="year-in-review-breakout-inks" data-section="breakout_inks"
-    h2 class="fpc-yir__section-title" Breakout inks
+    h2 class="fpc-yir__section-title" Best newcomers
     p class="fpc-yir__section-note" New to FPC this year, and already in many collections.
     div class="fpc-yir__cards"
       - breakout_inks.each do |ink|

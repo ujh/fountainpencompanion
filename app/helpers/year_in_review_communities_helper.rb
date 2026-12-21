@@ -156,6 +156,17 @@ module YearInReviewCommunitiesHelper
     { "name" => name, "hex" => (ink["hex"] unless ink["release_line"]) } if name
   end
 
+  def year_in_review_rising_inks(community)
+    Array(community.to_h["rising_inks"]).select { |ink| year_in_review_named_ink?(ink) }
+  end
+
+  def year_in_review_rising_ink(community)
+    top = year_in_review_ink_of_the_year(community)
+    year_in_review_rising_inks(community).find do |ink|
+      ink["macro_cluster_id"] != top&.dig("macro_cluster_id")
+    end
+  end
+
   def year_in_review_card_added(numbers)
     inks, pens =
       numbers
@@ -170,7 +181,7 @@ module YearInReviewCommunitiesHelper
     ink = year_in_review_ink_of_the_year(community)
     [
       year_in_review_hero_sentence(cohort.year, community["hero"]),
-      ("Ink of the year: #{ink["name"]}." if ink),
+      ("Most filled ink: #{ink["name"]}." if ink),
       "The community's year in ink on Fountain Pen Companion."
     ].compact.join(" ")
   end

@@ -39,18 +39,22 @@ describe YearInReview::Announcement do
     )
   end
 
-  it "has the headline numbers, the top inks, the leading colour family and counts of what members built" do
+  it "has the headline numbers, what was added, the top inks, the biggest climber, the best newcomer, the leading colour family and counts of what members built" do
     document = html
 
     expect(document.css("p").map { _1.text.squish }).to include(
       "In 2026, 2,712 members were busy on FPC and logged 43,908 fills with 5,416 different inks.",
-      "The ink of the year is Grape Ink, filled by 189 members.",
+      "The most filled ink of 2026 is Grape Ink, filled by 189 members.",
+      "Members added 120,147 inks and 31,869 pens to their collections.",
+      "Biggest climber: Teal Ink. Already on FPC before 2026, it was filled by 67 members this year, up from 14 in 2025: no other ink gained as many.",
+      "Best newcomer: Iced Coffee Ink. New to FPC in April 2025, it is already in 204 collections: no other ink added this year is in as many.",
+      "The strip across the top of the image shows every colour family, each as wide as its share of fills.",
       "The rest of the top 3:",
       "Blue was the leading colour family, with 25.6% of fills."
     )
     expect(document.at_css("p strong").text).to eq("Grape Ink")
     expect(document.css("h2").map(&:text)).to eq(
-      ["Ink of the year", "Built by the community", "Your own year"]
+      ["Inks of the year", "Built by the community", "Your own year"]
     )
     lists = document.css("ul").map { |list| list.css("li").map { _1.text.squish } }
     expect(lists).to eq(
@@ -103,6 +107,27 @@ describe YearInReview::Announcement do
     expect(document.css("b, em")).to be_empty
     expect(document.css("ol")).to be_empty
     expect(document.css("ul").first.css("li").first.text).to eq("1. Listed, filled by 184 members")
+  end
+
+  it "names a release line as the best newcomer by its line" do
+    community = community_data
+    community["breakout_inks"] = community["breakout_inks"].reverse
+
+    paragraphs = html(cohort.tap { _1.update!(community:) }).css("p").map { _1.text.squish }
+
+    expect(paragraphs).to include(
+      "Best newcomer: Advent Line 2025. 25 inks of this line were added to FPC for the first " \
+        "time in 2026, and each is already in about 83 collections."
+    )
+  end
+
+  it "explains the climber and the newcomer only when there is one" do
+    community = community_data.except("rising_inks", "breakout_inks")
+
+    text = html(cohort.tap { _1.update!(community:) }).text
+
+    expect(text).to include("The most filled ink of 2026 is Grape Ink")
+    expect(text).not_to include("Biggest climber", "Best newcomer", "two more inks stand out")
   end
 
   it "lists at most the top five inks" do

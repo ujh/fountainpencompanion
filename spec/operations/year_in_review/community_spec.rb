@@ -242,6 +242,49 @@ describe YearInReview::Community do
     end
   end
 
+  describe "rising inks" do
+    it "ranks known inks by how many more members filled them than in the same part of the year before, then by members" do
+      riser = create(:macro_cluster, color: "#4f2799")
+      steady = create(:macro_cluster)
+      climber = create(:macro_cluster)
+      fill_cluster(members(5), riser)
+      fill_cluster(members(1), riser, on: Date.new(2025, 6, 1))
+      fill_cluster(members(1), riser, on: Date.new(2025, 11, 13))
+      fill_cluster(members(6), steady)
+      fill_cluster(members(6), steady, on: Date.new(2025, 6, 1))
+      fill_cluster(members(4), climber)
+
+      expect(community[:rising_inks]).to eq(
+        [
+          {
+            name: riser.name,
+            hex: "#4f2799",
+            macro_cluster_id: riser.id,
+            members: 5,
+            previous_members: 1
+          },
+          {
+            name: climber.name,
+            hex: climber.color,
+            macro_cluster_id: climber.id,
+            members: 4,
+            previous_members: 0
+          }
+        ]
+      )
+    end
+
+    it "leaves out breakout inks, inks too few members filled and private fills" do
+      fresh = create(:macro_cluster)
+      fill_cluster(members(5), fresh, at: Time.utc(2026, 2, 1))
+      rare = create(:macro_cluster)
+      fill_cluster(members(3), rare)
+      fill_cluster(members(2), rare, private: true)
+
+      expect(community[:rising_inks]).to eq([])
+    end
+  end
+
   describe "colours" do
     it "shares public fills out by colour family, from the ink's colour or its cluster's" do
       blue = create(:macro_cluster)

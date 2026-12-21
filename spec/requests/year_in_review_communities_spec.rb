@@ -147,6 +147,7 @@ describe "Year in Review community page" do
           hero
           numbers
           top_inks
+          rising_inks
           breakout_inks
           colours
           brands
@@ -174,6 +175,11 @@ describe "Year in Review community page" do
         "The rest of the top 3 Sky Ink 184 members Copper Ink 170 members"
       )
       expect(section("top_inks").at_css("ol")["start"]).to eq("2")
+      expect(section_text("rising_inks")).to include(
+        "Already on FPC before 2025, and filled by many more members than in 2024.",
+        "Grape Ink 101 → 189 members Teal Ink 14 → 67 members",
+        "Members who filled them in 2024 and in 2025."
+      )
       expect(section_text("breakout_inks")).to include(
         "Iced Coffee Ink In 204 collections. First added in April 2025.",
         "Advent Line 2025 25 inks, in about 83 collections each. First added in September 2025."
@@ -291,7 +297,7 @@ describe "Year in Review community page" do
 
       expect(document.css("[data-card='top_inks']")).to be_empty
       expect(section_text("top_inks")).to eq(
-        "Ink of the year Grape Ink Filled by 189 members (276 fills): no ink was filled by more members."
+        "Most filled Grape Ink Filled by 189 members (276 fills): no ink was filled by more members."
       )
       expect(section_text("pens")).to include(
         "By members who filled them, among pens matched to a model."
@@ -441,6 +447,7 @@ describe "Year in Review community page" do
       links = document.css("[data-section] a").map { |link| [link.text, link["href"]] }
       expect(links).to contain_exactly(
         ["Grape Ink", ink_path(ink.id)],
+        ["Grape Ink", ink_path(ink.id)],
         ["", ink_path(ink.id)],
         ["Kept Brand", brand_path(brand.id)],
         ["Demo Pen", pen_model_path(pen.id)],
@@ -467,7 +474,7 @@ describe "Year in Review community page" do
       expect(%w[width height].map { svg.root[_1] }).to eq(%w[1200 630])
       expect(svg.xpath("//text()").map(&:text).join(" ").squish).to include(
         "FPC 2025 in ink",
-        "Ink of the year Grape Ink"
+        "Most filled Grape Ink"
       )
     end
 
@@ -515,7 +522,7 @@ describe "Year in Review community page" do
       expect(meta("og:title")).to eq("FPC 2026 in ink: the community's Year in Review")
       expect(meta("og:description")).to eq(
         "In 2026, 2,712 members were busy on FPC and logged 43,908 fills with 5,416 different " \
-          "inks. Ink of the year: Grape Ink. The community's year in ink on Fountain Pen Companion."
+          "inks. Most filled ink: Grape Ink. The community's year in ink on Fountain Pen Companion."
       )
       expect(meta("description")).to eq(meta("og:description"))
       expect(meta("og:url")).to eq("http://www.example.com/year_in_review/2026/community")
