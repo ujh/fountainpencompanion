@@ -105,6 +105,25 @@ describe YearInReview::Announcement do
     expect(document.css("ul").first.css("li").first.text).to eq("1. Listed, filled by 184 members")
   end
 
+  it "lists at most the top five inks" do
+    community = community_data
+    community["top_inks"] = (1..7).map do |rank|
+      { "name" => "Ink #{rank}", "members" => 10 - rank }
+    end
+
+    document = html(cohort.tap { _1.update!(community:) })
+
+    expect(document.css("p").map { _1.text.squish }).to include("The rest of the top 5:")
+    expect(document.css("ul").first.css("li").map { _1.text.squish }).to eq(
+      [
+        "Ink 2, filled by 8 members",
+        "Ink 3, filled by 7 members",
+        "Ink 4, filled by 6 members",
+        "Ink 5, filled by 5 members"
+      ]
+    )
+  end
+
   it "names no ink of the year when the first stored ink is malformed, as the card and the page do" do
     community = community_data
     community["top_inks"][0] = "broken"
