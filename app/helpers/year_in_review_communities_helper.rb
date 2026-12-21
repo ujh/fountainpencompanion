@@ -38,8 +38,7 @@ module YearInReviewCommunitiesHelper
   YEAR_IN_REVIEW_CONTRIBUTIONS = {
     "contributors" =>
       "%{members} made FPC better: reviews, ink and brand pages, loves and problem reports",
-    "review_submissions" => "%{count} review submissions from %{members}",
-    "approved_reviews" => "%{count} reviews added to ink pages, submitted by %{members}",
+    "approved_reviews" => "%{count} reviews added to ink pages by %{members}",
     "first_reviews_of_an_ink" => "%{count} inks got their very first review",
     "first_on_fpc" => "%{count} inks were added to FPC for the first time, by %{members}",
     "loves_given" => "%{count} loves for helpful reviews, from %{members}",

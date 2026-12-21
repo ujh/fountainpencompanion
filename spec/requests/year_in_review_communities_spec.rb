@@ -210,8 +210,7 @@ describe "Year in Review community page" do
       )
       expect(section_text("built_by_the_community")).to include(
         "181 members made FPC better",
-        "2,142 review submissions from 55 members",
-        "2,008 reviews added to ink pages, submitted by 47 members",
+        "2,008 reviews added to ink pages by 47 members",
         "452 inks got their very first review",
         "2,486 inks were added to FPC for the first time, by 510 members",
         "312 loves for helpful reviews, from 41 members",

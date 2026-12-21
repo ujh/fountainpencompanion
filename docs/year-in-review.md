@@ -838,19 +838,19 @@ is never published without its members being told:
 - title "FPC <year> in ink: the community's Year in Review";
 - a short intro first, as the unread banner (`layouts/_main`), the post's `og:description` and the RSS
   feed cut their excerpt from the start of the body;
-- the community card after it, `![title](image URL)`, so `BlogPost#first_image` makes it the blog
-  post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
-- the `hero` sentence of the community page and the inks and pens added; under "Inks of the year" the
-  image's inks, as `year_in_review_card_highlights` picks them, with what they count: the members who
-  added them to their collection (the climber's the year before and this year, the newcomer's month it
-  was first added; a release line with its ink count and median owners); then, counted by fills, the
-  most filled ink and the rest of the top five with the members who filled them; the leading
-  colour family, and the colour strip explained when the post has the image; the "Built by the community" counts
-  with the catalogue edits total;
-- links to `/year_in_review/:year` ("see your <year> in ink", which takes each member to their own
-  recap and its share step) and `/year_in_review/:year/community`, as absolute URLs on the
-  `action_mailer` host (`www.fountainpencompanion.com` in production), over https where the app forces
-  SSL.
+- right after it, in bold, the link to `/year_in_review/:year` ("See your own <year> in ink", which takes
+  each member to their own image and its share button), as an absolute URL on the `action_mailer` host
+  (`www.fountainpencompanion.com` in production), over https where the app forces SSL;
+- the community card, `![title](image URL)`, so `BlogPost#first_image` makes it the blog post's
+  `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
+- the `hero` sentence and the inks and pens added;
+- "Inks of the year": the top five of each of the image's three measures, all counting the members who
+  added the ink to their collection: "Most added" (`most_added_inks`), "Biggest climbers" (`rising_inks`,
+  with the members the year before and this year) and "Best newcomers" (`breakout_inks`, a release line
+  with its ink count and median owners);
+- "Colours": the leading colour family, and the colour strip explained when the post has the image;
+- "Built by the community": the counts (reviews added to ink pages, not review submissions) with the
+  catalogue edits total.
 
 Ink names are escaped for Markdown, so a name shows as typed and cannot add links, emphasis or HTML
 (`BlogPostFormatter` sanitises the HTML anyway). A section without stored numbers is left out.

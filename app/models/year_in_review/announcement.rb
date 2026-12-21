@@ -15,12 +15,13 @@ class YearInReview::Announcement
   def body
     [
       intro,
+      own_year,
       image,
       helpers.year_in_review_hero_sentence(year, community["hero"]),
       added,
       *inks,
-      *contributions,
-      *own_year
+      *colours,
+      *contributions
     ].compact.join("\n\n") + "\n"
   end
 
@@ -53,83 +54,72 @@ class YearInReview::Announcement
   end
 
   def inks
-    top = helpers.year_in_review_top_inks(community)
-    family = helpers.year_in_review_card_families(community["colours"]).first
-    highlights = highlight_lines
-    return [] if top.empty? && family.nil? && highlights.empty?
+    lists = [most_added, climbers, newcomers].compact
+    return [] if lists.empty?
 
     [
       "## Inks of the year",
-      (highlights_intro if highlights.any?),
-      *highlights,
-      *ink_of_the_year(top),
-      colour_family(family),
-      (colour_strip if family && image_url.present?)
-    ].compact
-  end
-
-  def highlights_intro
-    "The inks on the image are counted by the members who added them to their collection in " \
-      "#{year}:"
-  end
-
-  def highlight_lines
-    picked = helpers.year_in_review_card_highlights(community)
-    [
-      (most_added(picked["most_added"]) if picked["most_added"]),
-      (climber(picked["climber"]) if picked["climber"]),
-      (newcomer if picked["newcomer"])
-    ].compact
-  end
-
-  def most_added(ink)
-    "**Most added: #{markdown(ink["name"])}**, added by " \
-      "#{helpers.year_in_review_members(ink["members"])}."
-  end
-
-  def climber(ink)
-    "**Biggest climber: #{markdown(ink["name"])}.** Already on FPC before #{year}, it was added by " \
-      "#{helpers.year_in_review_members(ink["members"])} this year, up from " \
-      "#{ink["previous_members"].to_i} in #{year - 1}: no other ink gained as many."
-  end
-
-  def newcomer
-    ink = Array(community["breakout_inks"]).first
-    if ink["release_line"].present?
-      "**Best newcomer: #{markdown(ink["release_line"])}.** " \
-        "#{helpers.year_in_review_count(ink["ink_count"], "ink")} of this line were new to FPC in " \
-        "#{year}, each added by about #{helpers.year_in_review_members(ink["median_owners"])}."
-    else
-      month = helpers.year_in_review_month(ink["first_added_on"])
-      "**Best newcomer: #{markdown(ink["name"])}.** New to FPC in #{month || year}, it was added " \
-        "by #{helpers.year_in_review_members(ink["owners"])}: more than any other new ink."
-    end
-  end
-
-  def ink_of_the_year(top)
-    first, *rest = top.first(TOP_INKS)
-    return [] unless first
-
-    lines = [
-      "Counted by fills instead, the most filled ink of #{year} is " \
-        "**#{markdown(first["name"])}**#{filled_by(first)}."
+      "All three lists count the members who added an ink to their collection in #{year}.",
+      *lists.flatten
     ]
-    if rest.any?
-      lines << "The rest of the top #{rest.size + 1}:"
-      lines << rest.map { |ink| "- #{markdown(ink["name"])}#{filled_by(ink)}" }.join("\n")
+  end
+
+  def most_added
+    inks = helpers.year_in_review_most_added_inks(community).first(TOP_INKS)
+    return if inks.empty?
+
+    [
+      "### Most added",
+      inks
+        .map { |ink| "- #{markdown(ink["name"])}, added by #{members(ink["members"])}" }
+        .join("\n")
+    ]
+  end
+
+  def climbers
+    inks = helpers.year_in_review_rising_inks(community).first(TOP_INKS)
+    return if inks.empty?
+
+    [
+      "### Biggest climbers",
+      "Inks already on FPC before #{year} that many more members added than in #{year - 1}:",
+      inks
+        .map do |ink|
+          "- #{markdown(ink["name"])}: #{ink["previous_members"].to_i} → #{members(ink["members"])}"
+        end
+        .join("\n")
+    ]
+  end
+
+  def newcomers
+    inks = Array(community["breakout_inks"]).select { |ink| ink.is_a?(Hash) }
+    lines = inks.filter_map { |ink| newcomer_line(ink) }.first(TOP_INKS)
+    return if lines.empty?
+
+    ["### Best newcomers", "Inks new to FPC in #{year}:", lines.join("\n")]
+  end
+
+  def newcomer_line(ink)
+    if ink["release_line"].present?
+      "- #{markdown(ink["release_line"])}: #{helpers.year_in_review_count(ink["ink_count"], "ink")}, " \
+        "each added by about #{members(ink["median_owners"])}"
+    elsif ink["name"].present?
+      "- #{markdown(ink["name"])}, added by #{members(ink["owners"])}"
     end
-    lines
   end
 
-  def filled_by(ink)
-    ", filled by #{helpers.year_in_review_members(ink["members"])}" if ink["members"].to_i.positive?
-  end
+  def members(count) = helpers.year_in_review_members(count)
 
-  def colour_family(family)
-    return unless family
+  def colours
+    family = helpers.year_in_review_card_families(community["colours"]).first
+    return [] unless family
 
-    "#{family["family"].capitalize} was the leading colour family, with " \
-      "#{helpers.year_in_review_percent(family["share"])} of fills."
+    [
+      "## Colours",
+      "#{family["family"].capitalize} was the leading colour family, with " \
+        "#{helpers.year_in_review_percent(family["share"])} of fills.",
+      (colour_strip if image_url.present?)
+    ].compact
   end
 
   def colour_strip
@@ -154,15 +144,8 @@ class YearInReview::Announcement
   end
 
   def own_year
-    [
-      "## Your own year",
-      "Every member who was busy with ink has a recap of their own year: " \
-        "[see your #{year} in ink](#{url_helpers.year_in_review_url(year, **url_options)}). " \
-        "Only you can see it, unless you share a card of it with a link of your own.",
-      "The whole community's year, with the top inks, brands, pens and colours and how FPC " \
-        "changed over the years: " \
-        "[FPC #{year} in ink](#{url_helpers.year_in_review_community_url(year, **url_options)})."
-    ]
+    "**[See your own #{year} in ink](#{url_helpers.year_in_review_url(year, **url_options)})** " \
+      "and share it with a link of your own."
   end
 
   def markdown(text)
