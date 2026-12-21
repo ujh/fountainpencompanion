@@ -21,7 +21,7 @@ class InkReviewSubmission < ApplicationRecord
       )
     keyed = Arel::Nodes::NamedFunction.new("COALESCE", [has_explanation, Arel::Nodes::False.new])
     by_admin_before_key =
-      arel_table[:user_id].in(User.where(admin: true).select(:id).arel).and(
+      arel_table[:user_id].in(User.admins.select(:id).arel).and(
         arel_table[:created_at].lt(EXPLANATION_KEY_ADDED_AT)
       )
 

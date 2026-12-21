@@ -88,6 +88,72 @@ describe YearInReview::HumanEdits do
       )
     end
 
+    describe "removed descriptions" do
+      it "counts an edit that empties or removes a description, but not as a description" do
+        emptied = create(:macro_cluster, description: "Old text")
+        removed = create(:macro_cluster, description: "Old text")
+        brand = create(:brand_cluster, description: "Old text")
+
+        edit(emptied, description: "")
+        edit(removed, description: nil)
+        edit(brand, description: "")
+
+        expect(counts_for(editor)).to include(
+          "all" => 3,
+          "ink_descriptions" => 0,
+          "first_ink_descriptions" => 0,
+          "brand_descriptions" => 0
+        )
+      end
+
+      it "recognises the removal of a multi-line description with blank and dash lines" do
+        removed = create(:macro_cluster, description: "Line one\n\n- a list item\n-\nLast line")
+        replaced = create(:macro_cluster, description: "Line one\n\n- a list item\n-\nLast line")
+
+        edit(removed, description: "")
+        edit(replaced, description: "New text")
+
+        expect(counts_for(editor)).to include("all" => 2, "ink_descriptions" => 1)
+      end
+
+      it "counts a new description whose lines look like empty list items" do
+        cluster = create(:macro_cluster)
+
+        edit(cluster, description: "Text\n-\n- ''")
+
+        expect(counts_for(editor)).to include(
+          "ink_descriptions" => 1,
+          "first_ink_descriptions" => 1
+        )
+      end
+
+      it "still counts the other fields of an edit that removed the description" do
+        cluster = create(:macro_cluster, description: "Old text")
+
+        edit(cluster, description: "", manual_ink_name: "Fixed", ignored_colors: ["#000000"])
+
+        expect(counts_for(editor)).to include(
+          "all" => 1,
+          "ink_descriptions" => 0,
+          "name_fixes" => 1,
+          "colour_cleanups" => 1
+        )
+      end
+
+      it "leaves removals out of the description totals" do
+        cluster = create(:macro_cluster, description: "Old text")
+
+        edit(cluster, description: "")
+
+        expect(human_edits.totals["all"]).to eq("versions" => 1, "editors" => 1, "items" => 1)
+        expect(human_edits.totals["ink_descriptions"]).to eq(
+          "versions" => 0,
+          "editors" => 0,
+          "items" => 0
+        )
+      end
+    end
+
     it "counts an edit that changes several fields in each of their categories once" do
       cluster = create(:macro_cluster)
 
