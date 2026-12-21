@@ -192,7 +192,7 @@ describe User do
         }
       )
 
-      user.destroy!
+      assert_queries_match(/FROM "year_in_reviews".* FOR UPDATE/, count: 1) { user.destroy! }
 
       expect(YearInReview.where(user_id: user.id)).to be_empty
       expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")

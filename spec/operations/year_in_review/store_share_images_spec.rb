@@ -231,6 +231,19 @@ describe YearInReview::StoreShareImages do
     end
   end
 
+  it "stores the images of a member whose spam and bot flags are not set, as the population counts them" do
+    recap = published_recap
+    User.where(id: user.id).update_all(spam: nil, bot: nil)
+
+    expect(store(YearInReview.includes(:user).find(recap.id))).to be(true)
+
+    expect(YearInReview.find(recap.id).share_images.keys).to contain_exactly(
+      "landscape",
+      "story",
+      "run"
+    )
+  end
+
   describe "a recap that is not shared" do
     it "deletes the stored images and clears their URLs once sharing stopped" do
       recap = published_recap

@@ -9,6 +9,9 @@ class YearInReviewCohort < ApplicationRecord
   has_many :year_in_reviews, dependent: :delete_all, inverse_of: :cohort
   belongs_to :blog_post, optional: true
 
+  before_destroy :remember_share_image_keys, prepend: true
+  after_destroy_commit :delete_share_images
+
   validates :year, presence: true, uniqueness: true, numericality: { only_integer: true }
   validates :generated_at, presence: true
   validates :cutoff_on, presence: true
@@ -89,6 +92,16 @@ class YearInReviewCohort < ApplicationRecord
   end
 
   private
+
+  attr_accessor :share_image_keys
+
+  def remember_share_image_keys
+    self.share_image_keys = year_in_reviews.share_image_keys
+  end
+
+  def delete_share_images
+    DeleteSpacesObjects.perform_async(share_image_keys) if share_image_keys.present?
+  end
 
   def exact_top_share(metric, value)
     return if value.nil? || value <= 0

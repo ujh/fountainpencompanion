@@ -36,10 +36,18 @@ describe YearInReview::ShareAvatar do
     expect(data_uri).to be_nil
   end
 
-  it "is nil when Gravatar does not answer with an image" do
-    stub_request(:get, url).to_return(status: 404, body: SpacesHelpers::PNG_SIGNATURE)
+  [404, 301].each do |status|
+    it "is nil when Gravatar answers #{status} instead of an image" do
+      stub_request(:get, url).to_return(
+        status:,
+        body: SpacesHelpers::PNG_SIGNATURE,
+        headers: {
+          "Location" => "https://www.gravatar.com/elsewhere.png"
+        }
+      )
 
-    expect(data_uri).to be_nil
+      expect(data_uri).to be_nil
+    end
   end
 
   it "is nil for an image above the size cap, without reading it all" do
@@ -55,7 +63,11 @@ describe YearInReview::ShareAvatar do
     ["a slow answer", Net::ReadTimeout],
     ["a refused connection", Errno::ECONNREFUSED],
     ["an unknown host", SocketError],
-    ["a TLS failure", OpenSSL::SSL::SSLError]
+    ["a TLS failure", OpenSSL::SSL::SSLError],
+    ["a closed stream", IOError],
+    ["a malformed answer", Net::HTTPBadResponse],
+    ["a protocol error", Net::ProtocolError],
+    ["a broken compressed body", Zlib::DataError]
   ].each do |what, error|
     it "is nil after #{what}" do
       stub_request(:get, url).to_raise(error)

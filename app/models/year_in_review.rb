@@ -17,7 +17,13 @@ class YearInReview < ApplicationRecord
   end
 
   def self.owner_listed
-    where(user_id: User.where(spam: false, bot: false, deletion_requested_at: nil).select(:id))
+    users = User.arel_table
+    listed =
+      User
+        .where(users[:spam].is_distinct_from(true))
+        .where(users[:bot].is_distinct_from(true))
+        .where(deletion_requested_at: nil)
+    where(user_id: listed.select(:id))
   end
 
   def self.find_shared!(token)
@@ -25,14 +31,11 @@ class YearInReview < ApplicationRecord
   end
 
   def self.share_image_keys
-    where("share_images <> '{}'::jsonb")
-      .pluck(:share_images)
-      .flat_map { |images| stored_share_image_keys(images) }
+    lock.pluck(:share_images).flat_map { |images| stored_share_image_keys(images) }
   end
 
   def self.delete_with_share_images
-    keys = share_image_keys
-    delete_all
+    keys = transaction { share_image_keys.tap { delete_all } }
     DeleteSpacesObjects.perform_async(keys) if keys.any?
   end
 

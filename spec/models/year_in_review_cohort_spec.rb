@@ -283,4 +283,28 @@ describe YearInReviewCohort do
 
     expect(YearInReview.all).to eq([other])
   end
+
+  it "deletes the stored share images of its recaps once it is destroyed" do
+    cohort = create(:year_in_review_cohort)
+    create(
+      :year_in_review,
+      cohort:,
+      share_token: "Tok3n",
+      share_images: {
+        "landscape" => {
+          "key" => "a.png",
+          "url" => "https://cdn/a.png"
+        },
+        "run" => "abc"
+      }
+    )
+    create(:year_in_review, cohort:)
+
+    YearInReviewCohort.transaction do
+      assert_queries_match(/FROM "year_in_reviews".* FOR UPDATE/, count: 1) { cohort.destroy! }
+      expect(DeleteSpacesObjects.jobs).to be_empty
+    end
+
+    expect(DeleteSpacesObjects.jobs.sole["args"].sole).to eq(["a.png"])
+  end
 end

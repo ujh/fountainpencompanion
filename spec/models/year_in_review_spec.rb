@@ -1,6 +1,10 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe YearInReview do
+  include RSpec::Rails::MinitestAssertionAdapter
+  include ActiveRecord::Assertions::QueryAssertions
+
   it "is valid with a user, cohort, year and generation time" do
     expect(build(:year_in_review)).to be_valid
   end
@@ -151,6 +155,22 @@ describe YearInReview do
       expect(recap).not_to be_share_images_ready
     end
 
+    it "do not count without a URL" do
+      blank = image("Tok3n", "landscape").merge("url" => "")
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => blank,
+            "story" => image("Tok3n", "story")
+          }
+        )
+
+      expect(recap.share_image("landscape")).to be_nil
+      expect(recap).not_to be_share_images_ready
+    end
+
     it "do not count when stored for an earlier link, or once sharing stopped" do
       stored = { "landscape" => image("Old", "landscape"), "story" => image("Old", "story") }
 
@@ -179,7 +199,9 @@ describe YearInReview do
         *gone.share_images.values.pluck("key")
       )
 
-      described_class.where(id: gone.id).delete_with_share_images
+      assert_queries_match(/FROM "year_in_reviews".* FOR UPDATE/, count: 1) do
+        described_class.where(id: gone.id).delete_with_share_images
+      end
 
       expect(described_class.exists?(gone.id)).to be(false)
       expect(DeleteSpacesObjects.jobs.sole["args"].sole).to match_array(

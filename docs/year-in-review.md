@@ -52,9 +52,12 @@ the cohort's year (validated).
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
 | `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
 
-`YearInReview.released` returns the recaps of released cohorts. Deleting an account deletes its recaps
-(`User has_many :year_in_reviews, dependent: :delete_all`) and enqueues the deletion of their stored
-share images; destroying a cohort deletes its recaps (and leaves their images in the bucket).
+`YearInReview.released` returns the recaps of released cohorts. Deleting an account or destroying a
+cohort deletes its recaps (`has_many :year_in_reviews, dependent: :delete_all`) and, once that is
+committed, enqueues the deletion of their stored share images. The keys are read with the recaps locked
+(`YearInReview.share_image_keys`, `SELECT ... FOR UPDATE`), so a run that stores images while they are
+deleted waits, then finds no row and deletes its own uploads; `YearInReview.delete_with_share_images`
+does the same in one transaction.
 
 ## System activity
 
