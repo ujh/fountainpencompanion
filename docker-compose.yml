@@ -19,7 +19,7 @@ x-rails: &rails
     DO_SPACES_BUCKET: fpc
     DO_SPACES_ENDPOINT: http://spaces:8333
     DO_SPACES_KEY: fpc-dev
-    DO_SPACES_PUBLIC_URL: http://spaces.fountainpencompanion.orb.local:8333/fpc
+    DO_SPACES_PUBLIC_URL: https://spaces.fountainpencompanion.orb.local/fpc
     DO_SPACES_SECRET: fpc-dev-secret
   env_file:
     - path: ./.env
@@ -55,6 +55,8 @@ services:
   spaces:
     image: chrislusf/seaweedfs:4.58
     command: mini -dir=/data -master.telemetry=false
+    labels:
+      dev.orbstack.http-port: 8333
     environment:
       AWS_ACCESS_KEY_ID: fpc-dev
       AWS_SECRET_ACCESS_KEY: fpc-dev-secret

@@ -741,9 +741,11 @@ volume, creates the bucket `fpc` on start, and the one-shot `spaces-init` servic
 reads on it (`s3.anonymous.set -bucket fpc -access Read` through `weed shell`; anonymous writes and
 listings stay refused). Both steps are idempotent. `docker-compose.yml` gives the app, webpack and
 Sidekiq containers the development credentials, the endpoint `http://spaces:8333` and the public URL
-`http://spaces.fountainpencompanion.orb.local:8333/fpc`, the OrbStack host of the `spaces` container,
+`https://spaces.fountainpencompanion.orb.local/fpc`, the OrbStack host of the `spaces` container,
 so the browser loads the images the app uploaded, for example
-`http://spaces.fountainpencompanion.orb.local:8333/fpc/year-in-review/2025/community-<digest>.png`.
+`https://spaces.fountainpencompanion.orb.local/fpc/year-in-review/2025/community-<digest>.png`. The
+container's `dev.orbstack.http-port: 8333` label has OrbStack's HTTPS proxy serve the S3 port; the
+app's pages are HTTPS, and browsers block images from a plain `http://` URL on them.
 Development goes through the same `aws-sdk-s3` client as production.
 
 The test suite never talks to it: CI has no S3 server, so `spec/support/spaces_upload.rb` removes the
