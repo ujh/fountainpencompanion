@@ -64,8 +64,9 @@ describe YearInReview::BuildCohort do
     )
   end
 
-  it "stores the community numbers of the run" do
+  it "stores the community numbers of the run with the trends of every year" do
     user = member
+    add_ink(user, at: Time.utc(2025, 6, 1))
     add_ink(user)
     window = YearInReview::Window.new(year: 2026, cutoff_on:)
     expected =
@@ -73,8 +74,63 @@ describe YearInReview::BuildCohort do
         window:,
         activity: YearInReview::Activity.new(window:).perform
       ).perform
+    trends = YearInReview::Trends.new(window:).perform
 
-    expect(build_cohort.reload.community).to eq(expected.deep_stringify_keys.as_json)
+    community = build_cohort.reload.community
+
+    expect(community).to eq(expected.merge(trends:).deep_stringify_keys.as_json)
+  end
+
+  it "stores the trends with string keys up to the cohort year" do
+    stub_const(
+      "YearInReview::Community::THRESHOLDS",
+      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
+    )
+    user = member
+    add_ink(user, at: Time.utc(2024, 6, 1))
+    add_ink(user, at: Time.utc(2025, 6, 1))
+    add_ink(user)
+
+    trends = build_cohort(year: 2025).reload.community["trends"]
+
+    expect(trends).to eq(
+      "years" => [2024, 2025],
+      "series" => {
+        "members_active" => [1, 1],
+        "inks_added" => [1, 1]
+      },
+      "colour_shares" => [],
+      "note" => "based on data still in FPC"
+    )
+  end
+
+  it "keeps the colour shares in the order of the cohort year's share" do
+    stub_const(
+      "YearInReview::Community::THRESHOLDS",
+      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
+    )
+    user = member
+    pen = add_pen(user, at: Time.utc(2025, 1, 1))
+    { "#1b75d9" => [1, 1], "#9a1c76" => [1, 3] }.each do |color, counts|
+      ink =
+        add_ink(
+          user,
+          at: Time.utc(2025, 1, 1),
+          color:,
+          micro_cluster: create(:micro_cluster, macro_cluster: create(:macro_cluster))
+        )
+      [2025, 2026].zip(counts)
+        .each { |year, count| count.times { fill(user, on: Date.new(year, 6, 1), ink:, pen:) } }
+    end
+
+    trends = build_cohort.reload.community["trends"]
+
+    expect(trends["colour_shares"]).to eq(
+      [
+        { "family" => "purple", "shares" => [0.5, 0.75] },
+        { "family" => "blue", "shares" => [0.5, 0.25] }
+      ]
+    )
   end
 
   describe "re-running" do
