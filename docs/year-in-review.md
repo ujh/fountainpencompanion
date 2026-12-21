@@ -724,8 +724,10 @@ beside it, as on the share images (`year_in_review_svg_capybara`).
   colour families, so it stays well-formed XML whatever a name holds.
 - `png` turns the SVG into a PNG with libvips (`ruby-vips`: `Vips::Image.svgload_buffer(svg)
   .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
-  `libvips42t64` and `fonts-dejavu-core` in its final stage (`Dockerfile`), the development image has
-  libvips from its build stage, and CI's RSpec jobs install both packages. Without a font the text would
+  `libvips42t64`, `fonts-dejavu-core` and `fonts-noto-cjk` (for the Japanese, Chinese and Korean in
+  ink names; fontconfig falls back to it per character) in its final stage (`Dockerfile`), the
+  development image has libvips and both fonts from its build stage, and CI's RSpec jobs install libvips
+  and DejaVu (no spec draws CJK). Without a font the text would
   not be drawn: a spec compares the card with and without its text. `png` requires `vips` itself
   (the gem is `require: false`), so the eager-loaded web processes never load libvips; a spec
   (`spec/config/eager_load_spec.rb`) boots the app in a separate process and checks it.

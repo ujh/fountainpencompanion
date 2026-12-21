@@ -34,7 +34,7 @@ ENV MALLOC_CONF="dirty_decay_ms:1000,narenas:2,background_thread:true"
 FROM base AS common-build
 # Install base packages
 RUN apt-get update -qq && \
-  apt-get install --no-install-recommends -y curl libvips lsb-release gnupg2 && \
+  apt-get install --no-install-recommends -y curl libvips lsb-release gnupg2 fonts-dejavu-core fonts-noto-cjk && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Install Postgres 18, so that schema dumping works
@@ -109,10 +109,10 @@ RUN --mount=type=secret,id=HONEYBADGER_API_KEY,required=false \
 # Final stage for app image
 FROM base AS prod
 
-# Install packages needed to run the app. libvips (with librsvg) and a font render the Year in
-# Review community card from SVG to PNG.
+# Install packages needed to run the app. libvips (with librsvg) and fonts render the Year in
+# Review images from SVG to PNG; Noto Sans CJK draws the Japanese, Chinese and Korean in ink names.
 RUN apt-get update -qq && \
-  apt-get install --no-install-recommends -y libpq5 curl libvips42t64 fonts-dejavu-core && \
+  apt-get install --no-install-recommends -y libpq5 curl libvips42t64 fonts-dejavu-core fonts-noto-cjk && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Copy built artifacts: gems, application
