@@ -1,0 +1,21 @@
+- hero_stats = YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_HERO.filter_map { |key, label| [hero[key], label] if hero[key].to_i.positive? }
+- if hero_stats.any?
+  section class="fpc-yir__section fpc-yir-hero" id="year-in-review-hero" data-section="hero"
+    div class="fpc-yir-hero__stats"
+      - hero_stats.each do |count, label|
+        div class="fpc-yir-stat fpc-yir-hero__stat"
+          span class="fpc-yir-stat__number"= number_with_delimiter(count)
+          span class="fpc-yir-stat__label"= label
+- number_stats = YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_NUMBERS.filter_map { |key, labels| [key, numbers[key].to_h, *labels] if numbers[key].to_h["count"].to_i.positive? }
+- if number_stats.any?
+  section class="fpc-yir__section" id="year-in-review-numbers" data-section="numbers"
+    h2 class="fpc-yir__section-title" The year in numbers
+    div class="fpc-yir__cards"
+      - number_stats.each do |key, stat, label, by|
+        article class="card fpc-yir-card" data-number=key
+          div class="card-body"
+            div class="fpc-yir-stat"
+              span class="fpc-yir-stat__number"= number_with_delimiter(stat["count"])
+              span class="fpc-yir-stat__label"= label
+            - if by && stat["members"].to_i.positive?
+              p class="fpc-yir-card__aside mb-0"= format(by, members: year_in_review_members(stat["members"]))

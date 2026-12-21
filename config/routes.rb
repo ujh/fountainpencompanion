@@ -118,6 +118,12 @@ Rails.application.routes.draw do
       constraints: {
         year: /\d{4}/
       }
+  get "year_in_review/:year/community",
+      to: "year_in_review_communities#show",
+      as: :year_in_review_community,
+      constraints: {
+        year: /\d{4}/
+      }
 
   resources :reviews, only: [] do
     collection do

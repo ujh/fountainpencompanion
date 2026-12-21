@@ -1,0 +1,47 @@
+- years = Array(trends["years"])
+- series = year_in_review_trend_series(trends)
+- colour_shares = Array(trends["colour_shares"]).select { |family| family["shares"].is_a?(Array) }
+- rising = trends["rising_colour"].to_h
+- note = trends["note"].presence || YearInReview::Trends::NOTE
+- if years.size > 1 && (series.any? || colour_shares.any?)
+  section class="fpc-yir__section" id="year-in-review-trends" data-section="trends"
+    h2 class="fpc-yir__section-title" Over the years
+    p class="fpc-yir__section-note"
+      ' Every year since #{years.first}, #{note}: deleted accounts, inks and fills are gone, so the
+      ' numbers are lower than they were at the time. A gap means too few members were behind a
+      | number to show it.
+    - if rising["family"] && years.size > 1
+      p class="fpc-yir-trends__rising" data-trend="rising_colour"
+        span class="fpc-yir-swatch fpc-yir-swatch--dot" style=year_in_review_family_style(rising["family"]) aria-hidden="true"
+        ' Rising colour: #{rising["family"]}, #{year_in_review_percent(rising["share"])} of fills in
+        | #{years.last}, up from #{year_in_review_percent(rising["previous_share"])} in #{years[-2]}.
+    div class="fpc-yir__cards"
+      - series.each do |name, title, caveat, values|
+        - bars = year_in_review_trend_bars(years, values)
+        article class="card fpc-yir-card fpc-yir-trend" data-trend=name
+          div class="card-body"
+            h3 class="fpc-yir-card__title"= title
+            - if values.last
+              div class="fpc-yir-stat"
+                span class="fpc-yir-stat__number"= number_with_delimiter(values.last)
+                span class="fpc-yir-stat__label" in #{years.last}
+            = render "year_in_review_communities/trend_bars", bars:, label: "#{title}: #{year_in_review_trend_label(bars)}"
+            p class="fpc-yir-card__aside mb-0"
+              = "#{note.upcase_first}."
+              - if caveat
+                =< caveat
+      - if colour_shares.any?
+        article class="card fpc-yir-card fpc-yir-trend" data-trend="colour_shares"
+          div class="card-body"
+            h3 class="fpc-yir-card__title" Colour families
+            - colour_shares.each do |family|
+              - bars = year_in_review_trend_bars(years, family["shares"])
+              div class="fpc-yir-trend__family" data-family=family["family"]
+                span class="fpc-yir-trend__family-name"= family["family"].to_s.capitalize
+                = render "year_in_review_communities/trend_bars", bars:, label: "#{family["family"]}: #{year_in_review_trend_label(bars, percent: true)}", style: year_in_review_family_style(family["family"]), compact: true
+            div class="fpc-yir-trend__family fpc-yir-trend__axis" aria-hidden="true"
+              span class="fpc-yir-trend__family-name"
+              div class="fpc-yir-trend__bars fpc-yir-trend__bars--compact"
+                - years.each do |year|
+                  span class="fpc-yir-trend__label"= year.to_s.last(2).prepend("'")
+            p class="fpc-yir-card__aside mb-0" Share of fills per year. #{note.upcase_first}.
