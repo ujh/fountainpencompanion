@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <%
-  stats = year_in_review_share_headline(@share, limit: 3)
+  stats = year_in_review_share_headline(@share, limit: 3, without: %w[added])
   ink_label, ink = year_in_review_share_ink(@share)
   pen = @share.favourite_pen
-  rankings = year_in_review_share_rankings(@share).first(3)
+  rankings = year_in_review_share_rankings(@share).first(3) + year_in_review_share_added(@share)
   swatches = year_in_review_share_swatches(@share, 48)
   avatar = @avatar if @share.avatar?
   badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 64, y: 548, width: 850, font_size: 20, rows: 1)

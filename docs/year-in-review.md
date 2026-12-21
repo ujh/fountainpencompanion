@@ -702,15 +702,18 @@ than HTML and SVG are a 404.
 
 `YearInReview::CommunityCard.new(cohort)` draws the community's year as a 1200×630 card from
 `cohort.community` only, so it names no member: "FPC <year> in ink", the `hero` numbers (members busy
-with ink, fills, different inks filled; each only when stored and above zero), the ink of the year with
-its swatch, the leading colour family with its share of fills, a strip of the colour families as wide
+with ink, fills, different inks filled; each only when stored and above zero), the inks and pens added
+(`numbers`, `year_in_review_card_added`) and the leading colour family with its share of fills at the
+top right, the ink of the year with its swatch and the breakout ink (the first of `breakout_inks`, a
+release line by its name and without a swatch; `year_in_review_breakout_ink`), their names wrapped
+onto a second line, a strip of the colour families as wide
 as their shares across the top (the page's generic family colours), and "fpc.ink" with the FPC capybara
 beside it, as on the share images (`year_in_review_svg_capybara`).
 
 - `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
   `ApplicationController.render`), the same template the SVG route renders. Like the share images it
   uses system font stacks, escapes text through ERB, removes characters XML does not allow and
-  truncates the ink name (`year_in_review_svg_text`), draws only six-digit hex colours and only known
+  wraps and cuts the ink names (`year_in_review_svg_lines`), draws only six-digit hex colours and only known
   colour families, so it stays well-formed XML whatever a name holds.
 - `png` turns the SVG into a PNG with libvips (`ruby-vips`: `Vips::Image.svgload_buffer(svg)
   .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
@@ -957,8 +960,9 @@ checks the inks with a second one.
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
 the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
 `ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
-chosen, up to three or four headline numbers (the story leaves out the numbers that would run into the
-favourite ink), the ranking badges, a badge for each kind of contribution without its numbers
+chosen, up to three or four headline numbers (without the inks added, and the story leaves out the
+numbers that would run into the favourite ink), the ranking badges, the inks and pens the member added
+("12 inks added", `year_in_review_share_added`) beside them, a badge for each kind of contribution without its numbers
 (`SharedYearInReviewsHelper::YEAR_IN_REVIEW_SHARE_BADGES`: "Reviewer", "Catalogue editor", "First on
 FPC", "Helping hand", "Community builder", each a pill with a tilted crown on its top left corner,
 `shared_year_in_reviews/_badges.svg.erb`; what does not fit the row is left out), the favourite ink

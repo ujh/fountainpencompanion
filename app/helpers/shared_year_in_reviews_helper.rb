@@ -34,8 +34,9 @@ module SharedYearInReviewsHelper
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
 
-  def year_in_review_share_headline(share, limit: 3)
+  def year_in_review_share_headline(share, limit: 3, without: [])
     YEAR_IN_REVIEW_HEADLINE
+      .reject { |type, *| without.include?(type) }
       .filter_map do |type, key, one, many|
         count = share.card(type).to_h[key].to_i
         [number_with_delimiter(count), count == 1 ? one : many] if count.positive?
@@ -136,6 +137,14 @@ module SharedYearInReviewsHelper
         year_in_review_svg_hex(swatch["hex"])
       end
     hexes.size > limit ? Array.new(limit) { |index| hexes[index * hexes.size / limit] } : hexes
+  end
+
+  def year_in_review_share_added(share)
+    added = share.card("added").to_h
+    { "inks" => "ink", "pens" => "pen" }.filter_map do |key, word|
+      count = added[key].to_i
+      "#{year_in_review_count(count, word)} added" if count.positive?
+    end
   end
 
   def year_in_review_share_badges(share)

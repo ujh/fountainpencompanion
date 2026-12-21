@@ -70,6 +70,33 @@ describe SharedYearInReviewsHelper do
     end
   end
 
+  describe "#year_in_review_share_added" do
+    it "counts the inks and pens the member added, leaving out zeros" do
+      expect(
+        helper.year_in_review_share_added(
+          share_with("collection" => [recap_card("added", "inks" => 1, "pens" => 20)])
+        )
+      ).to eq(["1 ink added", "20 pens added"])
+      expect(
+        helper.year_in_review_share_added(
+          share_with("collection" => [recap_card("added", "inks" => 3, "pens" => 0)])
+        )
+      ).to eq(["3 inks added"])
+      expect(helper.year_in_review_share_added(share_with({}))).to eq([])
+    end
+
+    it "can be left out of the headline numbers, as the images show it beside them" do
+      share =
+        share_with(
+          "your_year" => [recap_card("fills", "fills" => 4)],
+          "collection" => [recap_card("added", "inks" => 3)]
+        )
+
+      expect(helper.year_in_review_share_headline(share)).to eq([%w[4 fills], ["3", "inks added"]])
+      expect(helper.year_in_review_share_headline(share, without: %w[added])).to eq([%w[4 fills]])
+    end
+  end
+
   describe "#year_in_review_share_badges" do
     it "names the kinds of contribution the share card holds, in a fixed order" do
       share =

@@ -102,6 +102,21 @@ describe YearInReview::ShareImage do
       expect(texts.join(" ")).not_to include("...")
     end
 
+    it "shows the inks and pens added beside the rankings, not among the numbers (#{size})" do
+      recap.update!(
+        share_data: {
+          "sections" => {
+            "your_year" => [recap_card("fills", "fills" => 45, "inks" => 6)],
+            "collection" => [recap_card("added", "inks" => 12, "pens" => 3)]
+          }
+        }
+      )
+      texts = svg(size).css("text").map(&:text)
+
+      expect(texts).to include("12 inks added", "3 pens added")
+      expect(texts).not_to include("inks added")
+    end
+
     it "shows a badge for each kind of contribution, without its numbers (#{size})" do
       recap.update!(
         share_data: {

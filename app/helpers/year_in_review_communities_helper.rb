@@ -148,6 +148,22 @@ module YearInReviewCommunitiesHelper
     year_in_review_top_inks(community).first
   end
 
+  def year_in_review_breakout_ink(community)
+    ink = Array(community.to_h["breakout_inks"]).first
+    return unless ink.is_a?(Hash)
+
+    name = ink["name"].presence || ink["release_line"].presence
+    { "name" => name, "hex" => (ink["hex"] unless ink["release_line"]) } if name
+  end
+
+  def year_in_review_card_added(numbers)
+    { "inks_added" => "ink", "pens_added" => "pen" }.filter_map do |key, word|
+      entry = numbers.to_h[key]
+      count = entry.is_a?(Hash) ? entry["count"].to_i : 0
+      "#{year_in_review_count(count, word)} added" if count.positive?
+    end
+  end
+
   def year_in_review_community_description(cohort)
     community = cohort.community.to_h
     ink = year_in_review_ink_of_the_year(community)

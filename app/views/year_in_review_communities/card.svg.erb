@@ -5,6 +5,8 @@
   ink = year_in_review_ink_of_the_year(community)
   families = year_in_review_card_families(community["colours"])
   family = families.first
+  breakout = year_in_review_breakout_ink(community)
+  added = year_in_review_card_added(community["numbers"])
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
   <title>FPC <%= @cohort.year %> in ink: the community's Year in Review</title>
@@ -20,20 +22,25 @@
     <text x="<%= 64 + index * 360 %>" y="342" font-family="Georgia, 'Times New Roman', serif" font-size="68" font-weight="700"><%= count %></text>
     <text x="<%= 64 + index * 360 %>" y="392" font-size="26" fill="#6b5f4f"><%= label %></text>
 <% end -%>
-<% if ink -%>
-<% hex = year_in_review_svg_hex(ink["hex"]) -%>
-<% ink_x = hex ? 124 : 64 -%>
-<% if hex -%>
-    <circle cx="88" cy="488" r="24" fill="<%= hex %>" stroke="#1f2a44" stroke-opacity="0.2"/>
-<% end -%>
-    <text x="<%= ink_x %>" y="470" font-size="22" fill="#6b5f4f">Ink of the year</text>
-    <text x="<%= ink_x %>" y="506" font-size="32" font-weight="600"><%= year_in_review_svg_text(ink["name"], family ? 28 : 56) %></text>
+<% added.each_with_index do |line, index| -%>
+    <text x="1136" y="<%= 96 + index * 40 %>" font-size="26" font-weight="600" text-anchor="end" fill="#8a4b08"><%= line %></text>
 <% end -%>
 <% if family -%>
-<% family_x = ink ? 700 : 64 -%>
-    <rect x="<%= family_x %>" y="464" width="48" height="48" rx="8" fill="<%= YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_FAMILY_COLOURS[family["family"]] %>"/>
-    <text x="<%= family_x + 64 %>" y="470" font-size="22" fill="#6b5f4f">Leading colour family</text>
-    <text x="<%= family_x + 64 %>" y="506" font-size="32" font-weight="600"><%= family["family"].capitalize %>, <%= year_in_review_percent(family["share"]) %> of fills</text>
+<% family_y = 96 + added.size * 40 -%>
+    <rect x="1112" y="<%= family_y - 22 %>" width="24" height="24" rx="5" fill="<%= YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_FAMILY_COLOURS[family["family"]] %>"/>
+    <text x="1100" y="<%= family_y %>" font-size="26" font-weight="600" text-anchor="end" fill="#8a4b08"><%= family["family"].capitalize %>, <%= year_in_review_percent(family["share"]) %> of fills</text>
+<% end -%>
+<% [["Ink of the year", ink, 64], ["Breakout ink", breakout, 640]].each do |label, entry, x| -%>
+<% next unless entry -%>
+<% hex = year_in_review_svg_hex(entry["hex"]) -%>
+<% text_x = hex ? x + 60 : x -%>
+<% if hex -%>
+    <circle cx="<%= x + 24 %>" cy="<%= 476 %>" r="24" fill="<%= hex %>" stroke="#1f2a44" stroke-opacity="0.2"/>
+<% end -%>
+    <text x="<%= text_x %>" y="452" font-size="22" fill="#6b5f4f"><%= label %></text>
+<% year_in_review_svg_lines(entry["name"], hex ? 26 : 30).each_with_index do |line, index| -%>
+    <text x="<%= text_x %>" y="<%= 484 + index * 30 %>" font-size="26" font-weight="600"><%= line %></text>
+<% end -%>
 <% end -%>
     <image class="capybara" x="1040" y="518" width="100" height="100" href="<%= year_in_review_svg_capybara %>"/>
     <text x="1030" y="590" font-size="26" text-anchor="end" fill="#6b5f4f">fpc.ink</text>

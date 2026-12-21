@@ -18,7 +18,7 @@ describe YearInReview::CommunityCard do
     document.xpath("//*[@fill]").map { |node| node["fill"] }
   end
 
-  it "shows the year, the headline numbers, the ink of the year and the leading colour family" do
+  it "shows the year, the headline numbers, what was added, the ink of the year, the breakout ink and the leading colour family" do
     document = svg
 
     expect(document.root.name).to eq("svg")
@@ -31,11 +31,16 @@ describe YearInReview::CommunityCard do
       "2,712 members busy with ink",
       "43,908 fills",
       "5,416 different inks filled",
+      "120,147 inks added",
+      "31,869 pens added",
+      "Blue, 25.6% of fills",
       "Ink of the year Grape Ink",
-      "Leading colour family Blue, 25.6% of fills",
+      "Breakout ink Iced Coffee Ink",
       "fpc.ink"
     )
-    expect(document.at_xpath("//*[local-name()='circle']")["fill"]).to eq("#9a1c76")
+    expect(document.xpath("//*[local-name()='circle']").map { _1["fill"] }).to eq(
+      %w[#9a1c76 #957e73]
+    )
   end
 
   it "shows the capybara like the share images, embedded so the PNG needs no other file" do
@@ -81,22 +86,31 @@ describe YearInReview::CommunityCard do
 
     document = svg(cohort.tap { _1.update!(community:) })
 
-    expect(document.xpath("//*[local-name()='circle']")).to be_empty
+    expect(document.xpath("//*[local-name()='circle']").map { _1["fill"] }).to eq(%w[#957e73])
     expect(document.xpath("//*[local-name()='script']")).to be_empty
     expect(fills(document)).to all(match(/\A#\h{6}\z/))
     expect(text(document)).to include("Ink of the year Grape Ink", "Blue, 30% of fills")
     expect(text(document)).not_to include("mauve")
   end
 
-  it "truncates a long ink name" do
+  it "wraps a long ink name onto a second line and cuts only what does not fit there" do
     community = community_data
     community["top_inks"][0]["name"] = "Very Long Ink Name " * 5
 
     document = svg(cohort.tap { _1.update!(community:) })
 
-    name = document.xpath("//*[local-name()='text']").map(&:text).find { _1.start_with?("Very") }
-    expect(name.length).to eq(28)
-    expect(name).to end_with("...")
+    texts = document.xpath("//*[local-name()='text']").map(&:text)
+    expect(texts).to include("Very Long Ink Name Very", "Long Ink Name Very Long...")
+  end
+
+  it "names a breakout release line without a swatch" do
+    community = community_data
+    community["breakout_inks"] = community["breakout_inks"].reverse
+
+    document = svg(cohort.tap { _1.update!(community:) })
+
+    expect(text(document)).to include("Breakout ink Advent Line 2025")
+    expect(document.xpath("//*[local-name()='circle']").map { _1["fill"] }).to eq(%w[#9a1c76])
   end
 
   it "leaves out what the community did not store" do
