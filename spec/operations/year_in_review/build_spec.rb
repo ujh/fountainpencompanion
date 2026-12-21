@@ -1,6 +1,10 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe YearInReview::Build do
+  include RSpec::Rails::MinitestAssertionAdapter
+  include ActiveSupport::Testing::Assertions
+  include ActiveRecord::Assertions::QueryAssertions
   include YearInReviewHelpers
 
   let(:community) do
@@ -136,6 +140,32 @@ describe YearInReview::Build do
         },
         "pens" => 1
       )
+      expect(YearInReview.count).to eq(1)
+    end
+
+    it "keeps the recap a duplicate job saved while this one was building" do
+      add_ink(user)
+      allow(YearInReview::Tips).to receive(:new).and_wrap_original do |original, **arguments|
+        create(:year_in_review, user:, cohort:, share_token: "token", profile: "P7")
+        original.call(**arguments)
+      end
+
+      recap = recap_for
+
+      expect(YearInReview.where(user:).count).to eq(1)
+      expect(recap).to have_attributes(share_token: "token", profile: "P5")
+    end
+
+    it "saves in one statement, so duplicate jobs cannot both insert the member's recap" do
+      add_ink(user)
+      build = described_class.new(user:, cohort:)
+
+      assert_queries_match(/INSERT INTO "year_in_reviews"/, count: 1) do
+        assert_queries_match(/ON CONFLICT \("user_id","year"\) DO UPDATE/, count: 1) do
+          build.perform
+        end
+      end
+      assert_queries_match(/INSERT INTO "year_in_reviews"/, count: 1) { build.perform }
       expect(YearInReview.count).to eq(1)
     end
 
@@ -607,6 +637,14 @@ describe YearInReview::Build do
         add_pen(other, brand: "Unknown")
         expect(types(recap_for(other))).not_to include("pens_in_community")
       end
+
+      it "has no card when nobody owns a pen of the brand's models" do
+        create(:pens_model, brand: "Pilot", model: "Kakuno", pen_brand: create(:pens_brand))
+        add_pen(user, brand: "Pilot", model: "Something")
+
+        expect(types(recap_for)).to include("pens")
+        expect(types(recap_for)).not_to include("pens_in_community")
+      end
     end
 
     describe "still with you" do
@@ -772,7 +810,7 @@ describe YearInReview::Build do
 
       community["built_by_the_community"].delete("contributors")
       cohort.update!(community:)
-      expect(card(recap_for, "contributor")).to eq({})
+      expect(types(recap_for)).not_to include("contributor")
     end
 
     it "has no contribution cards for members who did not contribute" do

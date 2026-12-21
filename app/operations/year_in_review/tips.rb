@@ -114,6 +114,8 @@ class YearInReview::Tips
     user = users.fetch(user_id)
     [
       tip("public_name", !YearInReview::FeatureUse.attribute_used?("public_name", user)),
+      tip("love_reviews", unused?("loves", user_id)),
+      tip("report_problem", unused?("error_reports", user_id)),
       tip("dashboard", !YearInReview::FeatureUse.attribute_used?("dashboard", user)),
       tip(
         "hidden_columns",
@@ -121,8 +123,6 @@ class YearInReview::Tips
           !YearInReview::FeatureUse.attribute_used?("hidden_columns", user)
       ),
       tip("api", counts.active_inks >= API_MIN_INKS && unused?("api_tokens", user_id)),
-      tip("love_reviews", unused?("loves", user_id)),
-      tip("report_problem", unused?("error_reports", user_id)),
       tip("csv_export", counts.active_inks >= CSV_MIN_INKS)
     ].compact
   end
