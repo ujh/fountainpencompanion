@@ -173,6 +173,21 @@ describe YearInReview::UpdateShare do
       expect(refreshed).to eq([[recap.id]])
     end
 
+    it "deletes images an unpublished recap still has when a choice changes" do
+      recap.update!(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          }
+        }
+      )
+
+      update(name: "1")
+
+      expect(refreshed).to eq([[recap.id]])
+    end
+
     it "renders nothing for a recap that is not published and has no images" do
       update(name: "1", pen: "0")
       update(published: "0")

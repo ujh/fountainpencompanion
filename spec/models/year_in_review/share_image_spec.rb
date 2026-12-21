@@ -61,6 +61,62 @@ describe YearInReview::ShareImage do
     end
   end
 
+  describe "a crowded story" do
+    def story_with(sections)
+      recap.update!(share_data: { "sections" => sections })
+      texts = svg("story").css("text")
+      stats =
+        texts.select do |node|
+          ["days with ink", "fills", "different inks", "writing days"].include?(node.text)
+        end
+      ink = texts.find { |node| node.text == "Most-filled ink" }
+      [stats.map(&:text), stats.map { _1["y"].to_i }.max, ink["y"].to_i]
+    end
+
+    let(:your_year) do
+      [
+        recap_card("days_with_ink", "days" => 200),
+        recap_card("fills", "fills" => 45, "inks" => 6),
+        recap_card("writing_days", "days" => 150),
+        recap_card(
+          "favourites",
+          "ink" => recap_ink("Grape Ink", "collected_ink_id" => create(:collected_ink, user:).id)
+        )
+      ]
+    end
+
+    it "shows all four numbers when there is room" do
+      labels, = story_with("your_year" => your_year)
+
+      expect(labels).to eq(["days with ink", "fills", "different inks", "writing days"])
+    end
+
+    it "leaves out the numbers that would run into the ink below them" do
+      labels, lowest, ink =
+        story_with(
+          "your_year" => your_year,
+          "contributions" =>
+            %w[reviews catalogue first_on_fpc loves_and_reports contributor].map do |type|
+              recap_card(
+                type,
+                "added" => 1,
+                "items" => 1,
+                "inks" => 1,
+                "loves_given" => 1,
+                "members" => 1
+              )
+            end,
+          "rankings" =>
+            %w[fills distinct_inks_filled usage_days].map do |metric|
+              recap_card("ranking", "metric" => metric, "bucket" => 10)
+            end
+        )
+
+      expect(labels).to eq(["days with ink", "fills", "different inks"])
+      expect(lowest).to be < ink - 40
+    end
+  end
+
   it "names the file by year, token, size, a digest of what it shows and the run that stores it" do
     image = described_class.new(share, size: "story")
 

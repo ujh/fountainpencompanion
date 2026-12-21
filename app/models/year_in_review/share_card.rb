@@ -53,10 +53,6 @@ class YearInReview::ShareCard
     pen if show_pen? && pen.is_a?(Hash) && pen["name"].present?
   end
 
-  def data
-    { "year" => year, "sections" => sections }
-  end
-
   def sections
     @sections ||=
       stored_sections.transform_values do |cards|

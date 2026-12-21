@@ -97,7 +97,6 @@ describe YearInReview::ShareCard do
     share = described_class.new(recap_with)
 
     expect(share.sections).to eq(share_sections)
-    expect(share.data).to eq("year" => share.year, "sections" => share_sections)
   end
 
   describe "inks that are no longer public" do
@@ -123,7 +122,7 @@ describe YearInReview::ShareCard do
           )
           expect(card(share, "milestone")).to eq("count" => 100)
           expect(card(share, "first_on_fpc")).to eq("inks" => 2)
-          share_json = share.data.to_json
+          share_json = share.sections.to_json
           expect(share_json).not_to include("collected_ink_id", "Brand Co", "#f25957", "#123456")
         end
       end
@@ -182,7 +181,7 @@ describe YearInReview::ShareCard do
           share = redacted(->(all) { change.call(all["last_brand"]) })
 
           expect(types(share)).not_to include("top_brand")
-          expect(share.data.to_json).not_to include("Brand Co")
+          expect(share.sections.to_json).not_to include("Brand Co")
         end
       end
 
@@ -252,7 +251,7 @@ describe YearInReview::ShareCard do
       share = described_class.new(recap_with)
 
       assert_queries_match(/collected_inks/, count: 1) { share.sections }
-      assert_queries_match(/collected_inks/, count: 0) { share.data }
+      assert_queries_match(/collected_inks/, count: 0) { share.sections }
     end
 
     it "does not query without inks" do
@@ -310,7 +309,7 @@ describe YearInReview::ShareCard do
 
       share = described_class.new(recap_with(sections:))
 
-      expect(share.data.to_json).not_to include(
+      expect(share.sections.to_json).not_to include(
         "Busiest Pen",
         "Pairing Pen",
         "Old Pen",

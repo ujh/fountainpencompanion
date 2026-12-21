@@ -141,10 +141,7 @@ module SharedYearInReviewsHelper
 
   def year_in_review_share_added(share)
     added = share.card("added").to_h
-    { "inks" => "ink", "pens" => "pen" }.filter_map do |key, word|
-      count = added[key].to_i
-      "#{year_in_review_count(count, word)} added" if count.positive?
-    end
+    year_in_review_added(inks: added["inks"], pens: added["pens"])
   end
 
   def year_in_review_share_badges(share)

@@ -157,11 +157,12 @@ module YearInReviewCommunitiesHelper
   end
 
   def year_in_review_card_added(numbers)
-    { "inks_added" => "ink", "pens_added" => "pen" }.filter_map do |key, word|
-      entry = numbers.to_h[key]
-      count = entry.is_a?(Hash) ? entry["count"].to_i : 0
-      "#{year_in_review_count(count, word)} added" if count.positive?
-    end
+    inks, pens =
+      numbers
+        .to_h
+        .values_at("inks_added", "pens_added")
+        .map { |entry| entry["count"] if entry.is_a?(Hash) }
+    year_in_review_added(inks:, pens:)
   end
 
   def year_in_review_community_description(cohort)
