@@ -56,6 +56,70 @@ describe SharedYearInReviewsHelper do
     end
   end
 
+  describe "#year_in_review_svg_lines" do
+    it "wraps at word boundaries and cuts only what does not fit the last line" do
+      expect(helper.year_in_review_svg_lines("Pilot Custom 823", 20)).to eq(["Pilot Custom 823"])
+      expect(helper.year_in_review_svg_lines("Leonardo Officina Italiana Momento Zero", 20)).to eq(
+        ["Leonardo Officina", "Italiana Momento ..."]
+      )
+      expect(helper.year_in_review_svg_lines("A\u0001 very long name", 6)).to eq(
+        ["A very", "lon..."]
+      )
+      expect(helper.year_in_review_svg_lines("Supercalifragilistic", 8)).to eq(["Super..."])
+      expect(helper.year_in_review_svg_lines(nil, 8)).to eq([])
+    end
+  end
+
+  describe "#year_in_review_share_badges" do
+    it "names the kinds of contribution the share card holds, in a fixed order" do
+      share =
+        share_with(
+          "contributions" => [
+            recap_card("contributor", "members" => 12),
+            recap_card("loves_and_reports", "loves_given" => 3),
+            recap_card("reviews", "added" => 2)
+          ]
+        )
+
+      expect(helper.year_in_review_share_badges(share)).to eq(
+        ["Reviewer", "Helping hand", "Community builder"]
+      )
+    end
+  end
+
+  describe "#year_in_review_svg_badges" do
+    it "lays the badges out in rows of the given width and leaves out what does not fit" do
+      badges =
+        helper.year_in_review_svg_badges(
+          %w[aaaa bbbb cccc],
+          x: 10,
+          y: 100,
+          width: 200,
+          font_size: 20,
+          rows: 1
+        )
+
+      expect(badges).to eq(
+        [
+          { label: "aaaa", x: 10, y: 100, width: 77, height: 40 },
+          { label: "bbbb", x: 97, y: 100, width: 77, height: 40 }
+        ]
+      )
+      expect(
+        helper
+          .year_in_review_svg_badges(
+            %w[aaaa bbbb cccc],
+            x: 10,
+            y: 100,
+            width: 200,
+            font_size: 20,
+            rows: 2
+          )
+          .map { _1.values_at(:label, :x, :y) }
+      ).to eq([["aaaa", 10, 100], ["bbbb", 97, 100], ["cccc", 10, 150]])
+    end
+  end
+
   describe "#year_in_review_svg_hex" do
     it "accepts six digit hex colours only" do
       expect(helper.year_in_review_svg_hex("#a1B2c3")).to eq("#a1B2c3")

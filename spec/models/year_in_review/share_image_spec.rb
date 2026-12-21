@@ -60,6 +60,56 @@ describe YearInReview::ShareImage do
     expect(described_class.new(share, size: "story", avatar:).digest).not_to eq(image.digest)
   end
 
+  it "digests the image without the avatar as its preview, which the pages compare" do
+    without = described_class.new(share, size: "landscape")
+    with = described_class.new(share, size: "landscape", avatar:)
+
+    expect(with.preview_digest).to eq(without.digest)
+    expect(without.preview_digest).to eq(without.digest)
+  end
+
+  %w[landscape story].each do |size|
+    it "wraps a long pen name onto a second line instead of cutting it (#{size})" do
+      recap.update!(
+        share_data:
+          recap.share_data.merge(
+            "favourite_pen" =>
+              recap_pen("Leonardo Officina Italiana x Figboot on Pens Momento Zero"),
+            "sections" =>
+              recap.share_data["sections"].merge(
+                "your_year" => [
+                  recap_card("fills", "fills" => 45, "inks" => 6),
+                  recap_card("favourites", "ink" => recap_ink("J. Herbin Bleu Pervenche"))
+                ]
+              )
+          )
+      )
+      texts = svg(size).css("text").map(&:text)
+
+      expect(texts.join(" ")).to include(
+        "Leonardo Officina Italiana x Figboot on Pens Momento Zero"
+      )
+      expect(texts.join(" ")).not_to include("...")
+    end
+
+    it "shows a badge for each kind of contribution, without its numbers (#{size})" do
+      recap.update!(
+        share_data: {
+          "sections" => {
+            "contributions" => [
+              recap_card("reviews", "added" => 987, "inks" => 654),
+              recap_card("catalogue", "items" => 321),
+              recap_card("contributor", "members" => 1111)
+            ]
+          }
+        }
+      )
+      badges = svg(size).css("rect + text").map(&:text)
+
+      expect(badges).to eq(["Reviewer", "Catalogue editor", "Community builder"])
+    end
+  end
+
   it "renders a PNG of the image's size" do
     require "vips"
     png = described_class.new(share, size: "landscape", avatar:).png

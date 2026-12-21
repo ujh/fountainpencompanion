@@ -108,6 +108,22 @@ describe YearInReview::StoreShareImages do
       expect(captured).to all(exclude("Ink Fan"))
     end
 
+    it "stores the digest of each image without the avatar, so the pages can tell it is current" do
+      stub_gravatar
+      recap = published_recap(share_options: { "pen" => true, "name" => true })
+      store(recap)
+
+      share = YearInReview::ShareCard.new(recap.reload)
+      YearInReview::ShareImage::SIZES.each_key do |size|
+        expect(recap.share_images[size]["preview"]).to eq(
+          YearInReview::ShareImage.new(share, size:).digest
+        )
+      end
+      expect(recap.share_images["landscape"]["key"]).not_to include(
+        YearInReview::ShareImage.new(share, size: "landscape").digest
+      )
+    end
+
     it "uploads nothing again while what the images show is unchanged" do
       recap = published_recap
       store(recap)

@@ -18,6 +18,16 @@ module SharedYearInReviewsHelper
     "usage_days" => "writing days"
   }.freeze
 
+  YEAR_IN_REVIEW_SHARE_BADGES = {
+    "reviews" => "Reviewer",
+    "catalogue" => "Catalogue editor",
+    "first_on_fpc" => "First on FPC",
+    "loves_and_reports" => "Helping hand",
+    "contributor" => "Community builder"
+  }.freeze
+
+  YEAR_IN_REVIEW_SVG_CHAR_WIDTH = 0.56
+
   YEAR_IN_REVIEW_SHARE_IMAGE_LABELS = { "landscape" => "image", "story" => "story image" }.freeze
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
@@ -75,9 +85,15 @@ module SharedYearInReviewsHelper
     end
   end
 
-  def year_in_review_share_card_image(share, stored: true)
-    src = share.recap.share_image("landscape")&.fetch("url") if stored
-    src ||= year_in_review_share_svg_data_uri(share)
+  def year_in_review_share_card_image(share)
+    image = YearInReview::ShareImage.new(share, size: "landscape")
+    stored = share.recap.share_image("landscape")
+    src =
+      if stored && stored["preview"] == image.digest
+        stored["url"]
+      else
+        "data:image/svg+xml;base64,#{Base64.strict_encode64(image.svg)}"
+      end
     image_tag(
       src,
       alt: year_in_review_share_description(share),
@@ -88,11 +104,6 @@ module SharedYearInReviewsHelper
         share: "image"
       }
     )
-  end
-
-  def year_in_review_share_svg_data_uri(share)
-    svg = YearInReview::ShareImage.new(share, size: "landscape").svg
-    "data:image/svg+xml;base64,#{Base64.strict_encode64(svg)}"
   end
 
   def year_in_review_share_og_image_url(recap)
@@ -125,8 +136,50 @@ module SharedYearInReviewsHelper
     hexes.size > limit ? Array.new(limit) { |index| hexes[index * hexes.size / limit] } : hexes
   end
 
+  def year_in_review_share_badges(share)
+    YEAR_IN_REVIEW_SHARE_BADGES.filter_map { |type, label| label if share.card(type) }
+  end
+
   def year_in_review_svg_text(text, length)
-    text.to_s.gsub(YEAR_IN_REVIEW_SVG_UNSAFE, "").squish.truncate(length)
+    year_in_review_svg_clean(text).truncate(length)
+  end
+
+  def year_in_review_svg_clean(text)
+    text.to_s.gsub(YEAR_IN_REVIEW_SVG_UNSAFE, "").squish
+  end
+
+  def year_in_review_svg_lines(text, length, lines: 2)
+    wrapped =
+      year_in_review_svg_clean(text)
+        .split
+        .each_with_object([]) do |word, result|
+          if result.any? && result.last.length + word.length < length
+            result.last << " " << word
+          else
+            result << word.dup
+          end
+        end
+    wrapped = wrapped.first(lines - 1) + [wrapped.drop(lines - 1).join(" ")] if wrapped.size > lines
+    wrapped.map { |line| line.truncate(length) }
+  end
+
+  def year_in_review_svg_badges(labels, x:, y:, width:, font_size:, rows:)
+    height = font_size * 2
+    gap = font_size / 2
+    row = 0
+    left = x
+    labels.each_with_object([]) do |label, badges|
+      badge_width =
+        (label.length * font_size * YEAR_IN_REVIEW_SVG_CHAR_WIDTH + font_size * 1.6).round
+      if left + badge_width > x + width
+        row += 1
+        left = x
+      end
+      break badges if row >= rows
+
+      badges << { label:, x: left, y: y + row * (height + gap), width: badge_width, height: }
+      left += badge_width + gap
+    end
   end
 
   def year_in_review_svg_hex(hex)

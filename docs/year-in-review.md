@@ -50,7 +50,7 @@ the cohort's year (validated).
 | `share_options`              | The member's share card choices, default `{"pen": true, "name": false}`; read with string keys |
 | `share_token`                | Token of the share link, unique, `NULL` while not published                |
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
-| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
+| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url", "preview"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
 
 `YearInReview.released` returns the recaps of released cohorts. Deleting an account or destroying a
 cohort deletes its recaps (`has_many :year_in_reviews, dependent: :delete_all`) and, once that is
@@ -893,10 +893,9 @@ without a recap), send logged-out visitors to the log-in page and redirect back 
 
 The share step at the end of the private page has the two choices (the pen choice only when the member
 has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
-page), a Publish button, and a preview of the landscape image. The preview is the share image's SVG
-(`year_in_review_share_card_image(share, stored: false)`, an `<img>` with a `data:` URI, without the
-avatar), so it follows the choices as soon as they are saved, while the stored PNG is rendered again
-in the background. Once published it shows the link with a copy
+page), a Publish button, and a preview of the landscape image, the same `<img>` as on the share page
+(`year_in_review_share_card_image`, below), so it follows the choices as soon as they are saved, while
+the stored PNG is rendered again in the background. Once published it shows the link with a copy
 button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), a link to the
 page, the stored images (Downloading and sharing the images below), plain share links to X (`twitter.com/intent/tweet`), Bluesky
 (`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
@@ -937,8 +936,11 @@ preview tags are built from:
 
 `GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
 the app answers, `fpc.ink` included) shows the landscape share image and none of the private page's
-cards, notes or tips (`year_in_review_share_card_image`): the stored PNG's URL once it is stored, and
-until then the SVG as a `data:` URI. Its alt text is the link preview description. The page heading
+cards, notes or tips (`year_in_review_share_card_image`). It is the stored PNG (with the avatar) while
+that PNG shows the current share card, and the SVG as a `data:` URI (without the avatar) otherwise:
+before the PNG is stored, and between a change and the PNG rendered for it. Each stored image keeps
+`preview`, the digest of its SVG without the avatar (`ShareImage#preview_digest`), and the page
+compares it with the digest of the SVG it renders. Its alt text is the link preview description. The page heading
 is "<year> in ink". It is a 404 when the token is unknown or no longer
 published, when the owner is marked as spam or as a bot or has asked for their account to be deleted
 (the members the population leaves out), and before the year's release (admins can see it, with
@@ -953,10 +955,15 @@ checks the inks with a second one.
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
 the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
 `ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
-chosen, up to three or four headline numbers, the ranking badges, the favourite ink with its swatch,
-the favourite pen when chosen, and a strip of palette swatches. Text uses system font stacks (no web
-fonts) and goes through ERB escaping; characters XML does not allow are removed and long names are
-truncated (`SharedYearInReviewsHelper#year_in_review_svg_text`), and only six-digit hex colours are
+chosen, up to three or four headline numbers (the story leaves out the numbers that would run into the
+favourite ink), the ranking badges, a badge for each kind of contribution without its numbers
+(`SharedYearInReviewsHelper::YEAR_IN_REVIEW_SHARE_BADGES`: "Reviewer", "Catalogue editor", "First on
+FPC", "Helping hand", "Community builder"; what does not fit the row is left out), the favourite ink
+with its swatch, the favourite pen when chosen, and a strip of palette swatches along the top. Text
+uses system font stacks (no web fonts) and goes through ERB escaping; characters XML does not allow are
+removed, ink and pen names wrap onto a second line and are cut only after that
+(`year_in_review_svg_lines`), other long text is truncated (`year_in_review_svg_text`), and only
+six-digit hex colours are
 drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
 `Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
 where a browser kept a copy. The SVG route never has the avatar: only the stored PNGs do.

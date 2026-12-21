@@ -52,6 +52,10 @@ class YearInReview::ShareImage
     Digest::SHA256.hexdigest(svg).first(16)
   end
 
+  def preview_digest
+    avatar ? self.class.new(share, size:).digest : digest
+  end
+
   def key(run)
     "#{key_prefix}#{run}.png"
   end

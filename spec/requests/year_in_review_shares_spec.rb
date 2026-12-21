@@ -258,18 +258,29 @@ describe "Year in Review sharing" do
       expect(preview).not_to include("Ink Fan")
     end
 
-    it "previews the card as it is chosen, not as it was stored" do
+    it "previews the stored image with the avatar while it shows the current choices" do
       stub_spaces
-      recap = published_recap
-      store_images(recap)
+      stub_gravatar
+      recap = store_images(published_recap(share_options: { "pen" => true, "name" => true }))
 
       get "/year_in_review/2025"
 
       image = share_card_image(response.body)
-      expect(image["src"]).to start_with("data:image/svg+xml;base64,")
+      expect(image["src"]).to eq(recap.share_image("landscape")["url"])
       expect(image["alt"]).to eq(
         "2025 in ink on Fountain Pen Companion: 123 days with ink, 45 fills and 6 different inks."
       )
+    end
+
+    it "previews the card as chosen until the image is stored again" do
+      stub_spaces
+      recap = store_images(published_recap)
+      recap.update!(share_options: { "pen" => false, "name" => false })
+
+      get "/year_in_review/2025"
+
+      expect(share_card_image(response.body)["src"]).to start_with("data:image/svg+xml;base64,")
+      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
     end
 
     it "previews the name and leaves out the pen as chosen" do
@@ -396,7 +407,7 @@ describe "Year in Review sharing" do
         ]
       )
       expect(images.at_css("[data-share-image-status][role=status]")).to be_present
-      expect(response.body).not_to include("cdn.digitaloceanspaces.com")
+      expect(images.to_html).not_to include("cdn.digitaloceanspaces.com")
     end
 
     it "says the image is being prepared again after publishing anew, until the new images are stored" do
@@ -456,13 +467,18 @@ describe "Year in Review sharing" do
       expect(page_text).not_to include("Only you can see this page", "Features to try")
     end
 
-    it "shows the stored image once it is ready" do
+    it "shows the stored image once it is ready, and the card until it shows the current choices" do
       stub_spaces
-      recap = store_images(published_recap)
+      stub_gravatar
+      recap = store_images(published_recap(share_options: { "pen" => true, "name" => true }))
 
       get "/y/#{recap.share_token}"
-
       expect(share_card_image(response.body)["src"]).to eq(recap.share_image("landscape")["url"])
+
+      recap.update!(share_options: { "pen" => false, "name" => true })
+      get "/y/#{recap.share_token}"
+      expect(share_card_image(response.body)["src"]).to start_with("data:image/svg+xml;base64,")
+      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
     end
 
     describe "heading" do

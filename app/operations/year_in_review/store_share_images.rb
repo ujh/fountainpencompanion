@@ -40,7 +40,9 @@ class YearInReview::StoreShareImages
 
   def store(image)
     previous = stored[image.size]
-    return previous if previous.is_a?(Hash) && previous["key"].to_s.start_with?(image.key_prefix)
+    if previous.is_a?(Hash) && previous["key"].to_s.start_with?(image.key_prefix)
+      return previous.merge("preview" => image.preview_digest)
+    end
 
     key = image.key(run)
     uploaded << key
@@ -50,7 +52,7 @@ class YearInReview::StoreShareImages
         body: image.png,
         content_type: YearInReview::ShareImage::CONTENT_TYPE
       ).perform
-    { "key" => key, "url" => url }
+    { "key" => key, "url" => url, "preview" => image.preview_digest }
   end
 
   def replace(images)
