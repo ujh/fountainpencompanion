@@ -11,8 +11,7 @@ The data layer of a yearly recap for members. What exists so far:
 - the generation run that builds the cohort and every member's recap, and the rollout job that generates
   and releases the previous year in January without anyone's help, or any past year when started by
   hand;
-- the member's private page (their share image and the share step), its release gate, and an admin
-  preview of any member's share images;
+- the member's private page (their share image and the share step) and its release gate;
 - the pages' link preview tags;
 - the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
   bucket, and the blog post that announces the year;
@@ -278,8 +277,8 @@ saves it in one upsert on `(user_id, year)`, so two jobs for the same member can
 updates the member's row for that year if there is one (same id; `share_token` and `published_at` stay
 as they are) and sets `cohort`, `profile`, `data`, `share_data` and
 `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
-eligible. `attributes` returns the same values without saving (for a dry run), and `preview` an
-unsaved `YearInReview` with them (for the admin preview), both `nil` when the member is not eligible.
+eligible. `attributes` returns the same values without saving (for a dry run), `nil` when the member
+is not eligible.
 
 The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
 (`user_ids: [user.id]`) and reads the member's inks, pens and fills with `YearInReview::Snapshot`. It
@@ -521,10 +520,12 @@ Nothing has to be started by hand. Things worth a look:
    DO_SPACES_SECRET=... -a fountainpencompanion`). Without them the announcement fails in production
    with `SpacesUpload::MissingCredentials` (every 15 minutes, in Honeybadger) and the year stays
    released but unannounced until they are set.
-3. Between the generation and the release, `/admins/year_in_reviews` (linked from the admin navigation)
-   shows the cohort's generation and release times and its pending members; its admin preview, which
-   works before the release, lets you spot-check a few recaps of each profile, and the community card
-   as an SVG.
+3. Once the year is released, the rollout creates the blog post with the community card, unpublished,
+   and emails hello@fountainpencompanion.com (`AdminMailer#year_in_review_blog_post`, with links to the
+   post's edit page and the admin blog): read it in the admin blog, edit it if needed and press Publish, which gives every active member an
+   unread status. Before the release, admins see their own `/year_in_review/:year` with a "Not
+   released yet" notice, and `YearInReviewCohort#pending_user_ids` (console) lists the members whose
+   job has not finished.
 4. A Honeybadger `YearInReviewUnfinished` notice means the year was released with members whose job
    failed: they get the "Not enough ink this year" page instead of their recap. The failed jobs are in
    Sidekiq's dead set.
@@ -547,22 +548,6 @@ the same few queries whatever the recap holds.
 `YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin. The
 `VisibleYearInReviewCohort` controller concern applies it to the private page and the share routes.
 The styles live in `app/javascript/stylesheets/year_in_review.scss`.
-
-## Admin preview
-
-`/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members,
-members whose job has not finished (`pending_user_ids`), recaps per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
-first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which shows
-that member's landscape and story share images in the application layout, released or not, through
-`year_in_review_share_card_image`: the stored PNG while it matches, else the SVG as a `data:` URI. For
-a member without a stored recap it builds one with `YearInReview::Build#preview` (unsaved; the one
-per-member aggregate on a web request, admins only), or says that the member is not eligible or had no
-activity in the year.
-
-Under each cohort's table the page shows the stored community image or, before the
-announcement stored one, the community card drawn from the stored community data as an SVG `data:`
-URI; and the blog post: its public page with the publication time once
-published, its admin edit page while it is not published yet, or "No blog post yet".
 
 ## Community card
 
@@ -665,6 +650,10 @@ already opened the members' pages. Each part happens once, however often it runs
 2. Under a row lock on the cohort (`with_lock`) it creates the blog post and stores `blog_post_id` in
    the same transaction, unless the cohort already has a post: an overlapping run waits and then finds
    it.
+3. When this run created the post, it emails the admin address (hello@fountainpencompanion.com) with
+   `AdminMailer.year_in_review_blog_post(cohort).deliver_later`: the post's title and links to its edit
+   page and to the admin blog, where it is published. A run that finds the post creates and mails
+   nothing.
 
 A stored image or post is never replaced, so the owner may edit the post in the admin blog; the post
 cannot be deleted while the cohort points to it: `BlogPost` has the cohort with

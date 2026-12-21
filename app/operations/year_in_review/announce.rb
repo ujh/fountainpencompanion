@@ -11,7 +11,8 @@ class YearInReview::Announce
     return false unless cohort.released?
 
     store_community_image if cohort.community_image_url.blank?
-    cohort.with_lock { cohort.blog_post || create_blog_post }
+    created = cohort.with_lock { create_blog_post unless cohort.blog_post }
+    AdminMailer.year_in_review_blog_post(cohort).deliver_later if created
     true
   end
 

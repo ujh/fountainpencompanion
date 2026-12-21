@@ -46,6 +46,26 @@ describe YearInReview::Announce do
     expect(cohort).to be_announced
   end
 
+  it "emails the admin address once, when it creates the post" do
+    allow(AdminMailer).to receive(:year_in_review_blog_post).and_call_original
+
+    3.times { described_class.new(YearInReviewCohort.find(cohort.id)).perform }
+
+    expect(AdminMailer).to have_received(:year_in_review_blog_post).once.with(cohort)
+  end
+
+  it "emails nothing for a post the cohort already has" do
+    allow(AdminMailer).to receive(:year_in_review_blog_post)
+    cohort.update!(
+      community_image_url: "https://example.com/kept.png",
+      blog_post: create(:blog_post)
+    )
+
+    described_class.new(cohort).perform
+
+    expect(AdminMailer).not_to have_received(:year_in_review_blog_post)
+  end
+
   it "does it all once, however often it runs" do
     3.times { described_class.new(YearInReviewCohort.find(cohort.id)).perform }
 

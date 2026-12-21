@@ -1,0 +1,13 @@
+<p style="margin: 0 0 16px; line-height: 1.6;">
+  The Year in Review <%= @cohort.year %> is released, and its blog post is waiting as a draft:
+  &ldquo;<%= @cohort.blog_post.title %>&rdquo;.
+</p>
+
+<p style="margin: 0 0 16px; line-height: 1.6;">
+  <%= link_to "Read and edit it", edit_admins_blog_post_url(@cohort.blog_post) %>, then publish it with
+  the Publish button on the <%= link_to "admin blog", admins_blog_posts_url %>.
+</p>
+
+<p style="margin: 0; line-height: 1.6;">
+  Publishing gives every active member an unread status for it.
+</p>

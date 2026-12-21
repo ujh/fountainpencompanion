@@ -1,0 +1,7 @@
+The Year in Review <%= @cohort.year %> is released, and its blog post is waiting as a draft:
+"<%= @cohort.blog_post.title %>".
+
+Read and edit it:  <%= edit_admins_blog_post_url(@cohort.blog_post) %>
+Publish it:        <%= admins_blog_posts_url %> (the Publish button)
+
+Publishing gives every active member an unread status for it.
