@@ -19,7 +19,7 @@ div class="fpc-yir fpc-yir-community"
       = link_to "sign up", new_user_registration_path
       |  to get your own Year in Review next time.
   = render "year_in_review_communities/hero", hero: @community["hero"].to_h, numbers: @community["numbers"].to_h
-  = render "year_in_review_communities/inks", top_inks: Array(@community["top_inks"]), breakout_inks: Array(@community["breakout_inks"]), link_ids: @link_ids
+  = render "year_in_review_communities/inks", top_inks: year_in_review_top_inks(@community), breakout_inks: Array(@community["breakout_inks"]), link_ids: @link_ids
   = render "year_in_review_communities/colours", colours: @community["colours"].to_h, link_ids: @link_ids
   = render "year_in_review_communities/brands_and_pens", brands: @community["brands"].to_h, pens: @community["pens"].to_h, link_ids: @link_ids
   = render "year_in_review_communities/rhythm", rhythm: @community["rhythm"].to_h

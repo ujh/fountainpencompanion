@@ -42,15 +42,11 @@ class YearInReview::Announcement
   end
 
   def inks
-    top = top_inks
+    top = helpers.year_in_review_top_inks(community)
     family = helpers.year_in_review_card_families(community["colours"]).first
     return [] if top.empty? && family.nil?
 
     ["## Ink of the year", *ink_of_the_year(top), colour_family(family)].compact
-  end
-
-  def top_inks
-    Array(community["top_inks"]).select { |ink| ink.is_a?(Hash) && ink["name"].present? }
   end
 
   def ink_of_the_year(top)

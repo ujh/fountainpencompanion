@@ -137,9 +137,20 @@ module YearInReviewCommunitiesHelper
     "#{sentence}."
   end
 
+  def year_in_review_top_inks(community)
+    inks = Array(community.to_h["top_inks"])
+    return [] unless year_in_review_named_ink?(inks.first)
+
+    inks.select { |ink| year_in_review_named_ink?(ink) }
+  end
+
+  def year_in_review_ink_of_the_year(community)
+    year_in_review_top_inks(community).first
+  end
+
   def year_in_review_community_description(cohort)
     community = cohort.community.to_h
-    ink = Array(community["top_inks"]).first
+    ink = year_in_review_ink_of_the_year(community)
     [
       year_in_review_hero_sentence(cohort.year, community["hero"]),
       ("Ink of the year: #{ink["name"]}." if ink),
@@ -219,5 +230,11 @@ module YearInReviewCommunitiesHelper
 
   def year_in_review_weekday_bars(shares)
     YEAR_IN_REVIEW_WEEKDAYS.filter_map { |day| [day, shares[day]] if shares.to_h.key?(day) }
+  end
+
+  private
+
+  def year_in_review_named_ink?(ink)
+    ink.is_a?(Hash) && ink["name"].present?
   end
 end

@@ -105,6 +105,18 @@ describe YearInReview::Announcement do
     expect(document.css("ul").first.css("li").first.text).to eq("1. Listed, filled by 184 members")
   end
 
+  it "names no ink of the year when the first stored ink is malformed, as the card and the page do" do
+    community = community_data
+    community["top_inks"][0] = "broken"
+
+    document = html(cohort.tap { _1.update!(community:) })
+
+    expect(document.text).not_to include("Sky Ink")
+    expect(document.css("p").map { _1.text.squish }).to include(
+      "Blue was the leading colour family, with 25.6% of fills."
+    )
+  end
+
   it "names no member" do
     member = create(:user, name: "Ink Fan", email: "fan@example.com")
     create(:year_in_review, cohort:, user: member)

@@ -2,8 +2,7 @@
 <%
   community = @cohort.community.to_h
   stats = year_in_review_card_stats(community["hero"])
-  ink = Array(community["top_inks"]).first
-  ink = nil unless ink.is_a?(Hash) && ink["name"].present?
+  ink = year_in_review_ink_of_the_year(community)
   families = year_in_review_card_families(community["colours"])
   family = families.first
 -%>
