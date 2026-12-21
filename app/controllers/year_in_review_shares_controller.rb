@@ -28,6 +28,9 @@ class YearInReviewSharesController < ApplicationController
   end
 
   def share_params
-    params.fetch(:share, {}).permit(*YearInReview::UpdateShare::OPTIONS, :published)
+    share = params.fetch(:share, {})
+    return {} unless share.is_a?(ActionController::Parameters)
+
+    share.permit(*YearInReview::UpdateShare::OPTIONS, :published)
   end
 end

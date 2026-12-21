@@ -18,6 +18,11 @@ module SharedYearInReviewsHelper
     "usage_days" => "writing days"
   }.freeze
 
+  YEAR_IN_REVIEW_SHARE_IMAGES = [
+    ["landscape", "image", 1200, 630],
+    ["story", "story image", 1080, 1920]
+  ].freeze
+
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
 
   def year_in_review_share_headline(share, limit: 3)
@@ -62,6 +67,24 @@ module SharedYearInReviewsHelper
       "Bluesky" => "https://bsky.app/intent/compose?#{{ text: "#{text} #{url}" }.to_query}",
       "Reddit" => "https://www.reddit.com/submit?#{{ url:, title: text }.to_query}"
     }
+  end
+
+  def year_in_review_share_version(share)
+    Digest::SHA256.hexdigest([share.data, share.name, share.favourite_pen].to_json).first(16)
+  end
+
+  def year_in_review_share_images(share, version)
+    recap = share.recap
+    YEAR_IN_REVIEW_SHARE_IMAGES.map do |size, label, width, height|
+      story = size == "story" ? size : nil
+      {
+        label:,
+        width:,
+        height:,
+        src: shared_year_in_review_path(recap.share_token, format: :svg, size: story, v: version),
+        filename: ["fpc", recap.year, story].compact.join("-") + ".png"
+      }
+    end
   end
 
   def year_in_review_share_ink(share)
