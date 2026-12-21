@@ -17,8 +17,12 @@ div class="fpc-yir"
       p
         ' Fountain Pen Companion keeps track of your inks, pens and fills, and builds a Year in Review
         | from them.
-      p class="mb-0"
-        = link_to "See the community's #{@share.year}", year_in_review_community_path(@share.year)
-        - unless user_signed_in?
-          '  or
-          = link_to "sign up", new_user_registration_path
+      - post = year_in_review_blog_post(@share.cohort)
+      - if post || !user_signed_in?
+        p class="mb-0"
+          - if post
+            = link_to "See the community's #{@share.year}", blog_path(post)
+          - unless user_signed_in?
+            - if post
+              '  or
+            = link_to (post ? "sign up" : "Sign up"), new_user_registration_path

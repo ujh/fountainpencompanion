@@ -152,7 +152,7 @@ describe YearInReviewRollout do
       expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 5, 5, 14)]])
     end
 
-    it "releases it once every member is generated and announces it with a blog post" do
+    it "releases it once every member is generated and leaves an unpublished blog post for the owner" do
       cohort = cohort_2026(pending_user_ids: [])
 
       roll_out(Time.utc(2027, 1, 3, 5))
@@ -163,9 +163,9 @@ describe YearInReviewRollout do
       )
       expect(cohort.blog_post).to have_attributes(
         title: "FPC 2026 in ink: the community's Year in Review",
-        published_at: Time.utc(2027, 1, 3, 5)
+        published_at: nil
       )
-      expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[cohort.blog_post.id]])
+      expect(AfterBlogPostPublished.jobs).to be_empty
       expect(Honeybadger).not_to have_received(:notify)
       expect(GenerateYearInReviewForUser.jobs).to be_empty
       expect(follow_ups).to be_empty
@@ -249,13 +249,13 @@ describe YearInReviewRollout do
       roll_out(Time.utc(2027, 1, 4, 5))
 
       expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 3, 5))
-      expect(cohort.blog_post.published_at).to eq(Time.utc(2027, 1, 4, 5))
+      expect(cohort.blog_post).to be_present
       expect(uploads.size).to eq(1)
       expect(Honeybadger).not_to have_received(:notify)
       expect(follow_ups).to be_empty
     end
 
-    it "publishes the blog post it already created when publishing failed before" do
+    it "leaves the blog post it already created unpublished, and stops checking" do
       blog_post = create(:blog_post, title: "Draft")
       cohort =
         cohort_2026(
@@ -267,7 +267,7 @@ describe YearInReviewRollout do
       roll_out(Time.utc(2027, 1, 3, 5, 15), 2026)
 
       expect(BlogPost.sole).to eq(blog_post)
-      expect(blog_post.reload.published_at).to eq(Time.utc(2027, 1, 3, 5, 15))
+      expect(blog_post.reload).not_to be_published
       expect(cohort.reload).to be_announced
       expect(uploads).to be_empty
       expect(follow_ups).to be_empty
@@ -313,7 +313,7 @@ describe YearInReviewRollout do
   end
 
   describe "when the announcement fails" do
-    it "reports the error and checks again in 15 minutes until the post is published" do
+    it "reports the error and checks again in 15 minutes until the post is created" do
       cohort = cohort_2026(pending_user_ids: [])
       s3.stub_responses(:put_object, ["ServiceUnavailable", {}])
 
@@ -328,31 +328,7 @@ describe YearInReviewRollout do
       described_class.clear
       roll_out(Time.utc(2027, 1, 3, 5, 15), 2026)
 
-      expect(cohort.reload.blog_post.published_at).to eq(Time.utc(2027, 1, 3, 5, 15))
-      expect(follow_ups).to be_empty
-    end
-
-    it "keeps the post unpublished until members can be told, and publishes it on the next check" do
-      cohort = cohort_2026(pending_user_ids: [])
-      allow(AfterBlogPostPublished).to receive(:perform_async).and_raise(
-        RedisClient::CannotConnectError
-      )
-
-      expect { roll_out(Time.utc(2027, 1, 3, 5)) }.to raise_error(RedisClient::CannotConnectError)
-
-      draft = cohort.reload.blog_post
-      expect(draft).not_to be_published
-      expect(cohort).not_to be_announced
-      expect(follow_ups).to eq([[[2026], Time.utc(2027, 1, 3, 5, 15)]])
-
-      allow(AfterBlogPostPublished).to receive(:perform_async).and_call_original
-      described_class.clear
-      roll_out(Time.utc(2027, 1, 3, 5, 15), 2026)
-
-      expect(BlogPost.sole).to eq(draft)
-      expect(draft.reload.published_at).to eq(Time.utc(2027, 1, 3, 5, 15))
-      expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[draft.id]])
-      expect(uploads.size).to eq(1)
+      expect(cohort.reload.blog_post).to be_present
       expect(follow_ups).to be_empty
     end
   end
@@ -406,7 +382,7 @@ describe YearInReviewRollout do
     end
   end
 
-  it "generates, tracks, releases and announces the year without anyone's help, once" do
+  it "generates, tracks, releases and drafts the blog post without anyone's help, once" do
     first = member
     second = member
     add_ink(first)
@@ -419,7 +395,7 @@ describe YearInReviewRollout do
     cohort = YearInReviewCohort.sole
     expect(cohort.released_at).to eq(Time.utc(2027, 1, 2, 5, 15))
     expect(YearInReview.where(cohort:).pluck(:user_id)).to contain_exactly(first.id, second.id)
-    expect(cohort.blog_post.published_at).to eq(Time.utc(2027, 1, 2, 5, 15))
+    expect(cohort.blog_post).not_to be_published
     expect(cohort.blog_post.first_image).to eq(cohort.community_image_url)
     expect(Honeybadger).not_to have_received(:notify)
     expect(follow_ups).to be_empty
@@ -430,7 +406,7 @@ describe YearInReviewRollout do
     expect(cohort.reload.released_at).to eq(Time.utc(2027, 1, 2, 5, 15))
     expect(BlogPost.count).to eq(1)
     expect(uploads.size).to eq(1)
-    expect(AfterBlogPostPublished.jobs.size).to eq(1)
+    expect(AfterBlogPostPublished.jobs).to be_empty
     expect(follow_ups).to be_empty
   end
 end

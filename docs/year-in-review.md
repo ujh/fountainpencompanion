@@ -5,8 +5,7 @@ The data layer of a yearly recap for members. What exists so far:
 - the tables that will hold one frozen recap per member and one cohort row per year;
 - the rules that tell what members did from what the system did on their account;
 - the time window of a year, the population of members who get a recap, and their activity in the year;
-- the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
-  over the years;
+- the cohort row of a year: frozen ranking histograms and the community's numbers;
 - the recap of one member: its stored cards, the subset a share card may show, an activity profile and
   tips of features to try;
 - the generation run that builds the cohort and every member's recap, and the rollout job that generates
@@ -14,7 +13,7 @@ The data layer of a yearly recap for members. What exists so far:
   hand;
 - the member's private page (their share image and the share step), its release gate, and an admin
   preview of any member's share images;
-- the public community page of the year and the pages' link preview tags;
+- the pages' link preview tags;
 - the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
   bucket, and the blog post that announces the year;
 - sharing: a member publishes a share card with a revocable link, as a page and as an SVG image; a job
@@ -33,7 +32,7 @@ The data layer of a yearly recap for members. What exists so far:
 | `released_at`   | Release gate: `NULL` until the year is released (`YearInReviewCohort.released`) |
 | `rules`         | The rules and thresholds the run used                                         |
 | `distributions` | Frozen histograms for the ranked metrics                                      |
-| `community`     | The numbers of the community page                                             |
+| `community`     | The community's numbers, for the community card and the blog post             |
 | `user_count`    | Number of members with a recap                                                |
 | `pending_user_ids` | Members of the latest generation run whose job has not finished yet; `{}` when done |
 | `community_image_url` | Public URL of the community card PNG, stored once by the announcement (Announcement below) |
@@ -198,8 +197,7 @@ ink before the cutoff. `members_since` next to `inks` counts each of those membe
 ## Cohort
 
 `YearInReview::BuildCohort.new(year:, cutoff_on: Time.now.utc.to_date).perform` builds the window, runs
-`Activity` for every eligible member once, adds the trends of every year, and writes the year's cohort
-row. It returns the cohort; `user_ids` then returns the eligible members.
+`Activity` for every eligible member once, and writes the year's cohort row. It returns the cohort; `user_ids` then returns the eligible members.
 `attributes` returns the same values without saving (for a dry run). A second run for the same year
 updates the same row (same id) and keeps `released_at`; other years are not touched.
 
@@ -210,7 +208,7 @@ updates the same row (same id) and keeps `released_at`; other years are not touc
 | `user_count`    | Eligible members (the population)                                                          |
 | `rules`         | Rule version, cutoff, population and system rules in words, thresholds, ranked metrics     |
 | `distributions` | Histograms of the ranked metrics                                                           |
-| `community`     | The community page numbers and their trends (below)                                        |
+| `community`     | The community's numbers (below)                                                            |
 
 Everything is frozen: data added, changed or deleted after the run changes nothing in the row until the
 next run.
@@ -250,75 +248,28 @@ histograms, which are built without looking at preferences.
 `Activity` rows and the `Population` events, so it counts the same members and leaves out the same
 system activity (automatic review submissions, edits without a member `whodunnit`, admin and rejected
 suggester runs). Counts include private inks. Everything that names or colours an ink, or derives from
-inks (top inks, breakout inks, colour families, brands, distinct inks filled), counts public inks
+inks (the ink lists, colour families, distinct inks filled), counts public inks
 (`private = false`) in micro clusters that are not ignored only. Contributors are never named.
 
 Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing below them is stored:
 
 | Threshold         | Minimum                                                         |
 | ----------------- | --------------------------------------------------------------- |
-| `named_item`      | 20 distinct members behind a named ink, brand or pen model      |
+| `named_item`      | 20 distinct members behind a named ink                          |
 | `breakout_owners` | 25 distinct owners of a breakout ink                            |
 | `aggregate`       | 10 members behind any count or share; otherwise it is left out  |
-| `day_level`       | 50 members behind a day-level fact (fills on the 1st)           |
 
 | Key                      | Content                                                                                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `hero`                   | `active_members` (eligible), `fills`, `distinct_inks_filled` (public macro clusters)                            |
-| `numbers`                | `fills`, `usage_records`, `inks_added`, `pens_added`, `samples_finished`, `pens_rehomed`, `new_members`, each `{count, members}` |
-| `top_inks`               | Up to 10 inks by distinct members who filled them, then fills: `name`, `hex`, `macro_cluster_id`, `members`, `fills`; the first is the most filled ink |
+| `numbers`                | `fills`, `inks_added`, `pens_added`, each `{count, members}`                                                    |
 | `breakout_inks`          | Up to 10 inks new to FPC in the window: added in it, and by fewer than `EARLIER_MEMBERS_OF_NEW_INK` (5) non-spam members before it (private ones included), so a stray early entry does not make a new ink old; `first_added_on` is its first addition in the window; by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Three or more of one release line (brand and line, without a trailing `#NN`) fold into `{release_line, ink_count, owners, median_owners, hexes, first_added_on}` |
 | `most_added_inks`        | Up to 10 inks by the members in the base population who added a public copy in the window (new inks included), at least `named_item` of them: `name`, `hex`, `macro_cluster_id`, `members` |
 | `rising_inks`            | Up to 10 inks not first added in the window (so never a breakout), added by at least `named_item` members, by how many more members added a public copy than in the same span of the year before (the window moved back one year), then members: `name`, `hex`, `macro_cluster_id`, `members`, `previous_members`. The gain is absolute, so a few members cannot turn a rare ink into the biggest climber |
-| `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out); `swatches`: the 12 most filled inks |
-| `brands`                 | `top`: up to 10 brands by public fills (`share` of public clustered fills); `long_tail`: `share` of fills outside the 10 brands with the most owners before the year, and `brands_filled` |
-| `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
-| `rhythm`                 | `fills` and `usage`: `busiest` weekday and `shares` per weekday; `first_of_month`: share of fills on the 1st      |
-| `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `contributors`: members who submitted a review, edited the catalogue, loved a review or reported a problem (`Community.contributor?`); `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
-| `trends`                 | Year-over-year series from 2017 to the cohort year (see Trends below)                                           |
+| `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out) |
+| `built_by_the_community` | `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `contributors`: members who submitted a review, edited the catalogue, loved a review or reported a problem (`Community.contributor?`); `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
 
-Names, hexes and counts are stored as they were at the run. Ids are for links only: a page links an
-item only if it still exists. `YearInReviewCohort#existing_link_ids` collects every `macro_cluster_id`,
-`brand_cluster_id` and `pens_model_id` in `community` and returns the ones that still exist,
-`{"macro_cluster_id" => Set, ...}`, with one query.
-
-### Trends
-
-`YearInReview::Trends.new(window:).perform` computes `community["trends"]`: one value per year for every
-year from 2017 (the first year with members; fills dated 1970 or 2006 to 2016 are left out) up to the
-cohort year. Earlier years count in full (cutoff January 1 of the next year); the cohort year uses the
-cohort's cutoff. Each year runs `Population` with its own window, so each year has its own sign-up gate
-(a member who joined in 2024 and backdated a fill into 2023 is not counted in 2023) and leaves out the
-same system activity as the cohort year. The numbers are computed with today's data, so they are lower
-bounds: deleted accounts, inks and fills are gone, and paper trail versions exist only since mid-2023.
-All years together take about ten seconds on the production copy.
-
-| Key             | Content                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `years`         | The years of the series, from the first one with a value                                           |
-| `series`        | `{name => [value per year]}`; the names are below                                                  |
-| `colour_shares` | `[{family, shares: [share per year]}]`: `Community.colour_families` of each year (public fills in micro clusters that are not ignored), ordered by the cohort year's share |
-| `rising_colour` | The family whose share grew most from the year before to the cohort year: `family`, `share`, `previous_share`, `change`; absent when none grew |
-| `note`          | `"based on data still in FPC"`, for the page                                                       |
-
-| Series               | Count                                                                                      | Members behind it  |
-| -------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
-| `members_active`     | Eligible members (`Population#perform`)                                                    | the same           |
-| `fills`              | Fills                                                                                      | members who filled |
-| `members_who_filled` | Members with a fill                                                                        | the same           |
-| `usage_records`      | Usage records                                                                              | writers            |
-| `usage_writers`      | Members with a usage record                                                                | the same           |
-| `brands_filled`      | Distinct brand clusters of public fills in micro clusters that are not ignored             | their fillers      |
-| `inks_added`         | Inks added                                                                                 | members who added  |
-| `pens_added`         | Pens added                                                                                 | members who added  |
-| `review_submissions` | Review submissions by people (`InkReviewSubmission.by_people`)                             | submitters         |
-| `approved_reviews`   | Approved reviews first submitted by people (`Activity.first_submissions_of_approved_reviews`) | submitters      |
-| `catalogue_edits`    | `HumanEdits` versions                                                                      | editors            |
-| `inks_first_on_fpc`  | Inks first added to FPC (`Activity.first_clustered_inks`), private ones included           | members who added  |
-
-In the cohort year every series equals the matching community number. A year's value is `nil` when fewer
-members than the `aggregate` threshold are behind it, and so is a colour family's share. A series or colour
-family with a value in at most one year is dropped, as are the leading years without any value.
+Names, hexes and counts are stored as they were at the run.
 
 ## Recap of a member
 
@@ -504,8 +455,8 @@ A run by hand follows the table below like any other run, so it only generates a
 missing or was generated during the year. The 2025 cohort of the development copy covers the whole year
 and has no pending members (it was generated before the tracking existed), so
 `YearInReviewRollout.perform_async(2025)` alone releases and announces it at once without generating
-anything: the card goes to the local `spaces` bucket (see Image storage) and the post is published on
-the development blog, with unread statuses for every member once Sidekiq runs `AfterBlogPostPublished`.
+anything: the card goes to the local `spaces` bucket (see Image storage) and an unpublished post is
+created on the development blog, for the owner to publish from the admin blog.
 To try the generation, tracking and release on it, first move its cutoff into the year in a development
 console, which keeps its id and its members' share settings:
 
@@ -535,7 +486,7 @@ Each run does one of these with the year's cohort:
 | Not released, members pending, `generated_at` at least 3 days ago (`GRACE_PERIOD`) | Releases it and reports the number of pending members to Honeybadger (`YearInReviewUnfinished`) |
 | Not released, members pending, within the grace period  | Nothing                                                    |
 | Released (by this run or an earlier one), not announced | Announces it (`YearInReview::Announce`, see Announcement)  |
-| Released and announced (`YearInReviewCohort#announced?`: its blog post is published) | Nothing |
+| Released and announced (`YearInReviewCohort#announced?`: it has its blog post, published or not) | Nothing |
 
 Both releases go through the private `release` method (`YearInReviewCohort#release!`). `release!` sets
 `released_at` only while it is `NULL` and returns whether it did, so when two runs overlap only one of
@@ -548,7 +499,7 @@ same year in 15 minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when
 it), so the release follows the last member job without waiting for the next day. It schedules no
 second check while one for the same year is already in Sidekiq's scheduled set. When the announcement
 raises (for example the upload fails), the run schedules the check and then fails, so Honeybadger sees
-the error and the year is tried again 15 minutes later, until the post is published. Once the year is
+the error and the year is tried again 15 minutes later, until the post is created. Once the year is
 announced, or on a daily run outside the window, nothing is scheduled. So the year is generated on
 January 2 at 05:00 and released and announced at the first check after every member job finished,
 usually within the hour; a year with failed member jobs is checked every 15 minutes until the grace
@@ -589,12 +540,12 @@ the same few queries whatever the recap holds.
 | -------------------------- | ----------------------------------------- | ---------------------------------------- |
 | Logged out                 | 404                                       | Redirect to the log-in page, then back   |
 | Member with a recap        | 404                                       | The share image and the share step       |
-| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and a link to the community page |
+| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and, once it is published, a link to the year's blog post |
 | Admin                      | Like a member after the release, with a "Not released yet" notice | Like a member              |
 | Any year without a cohort  | 404                                       | 404                                      |
 
 `YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin. The
-`VisibleYearInReviewCohort` controller concern applies it to the private and the community page.
+`VisibleYearInReviewCohort` controller concern applies it to the private page and the share routes.
 The styles live in `app/javascript/stylesheets/year_in_review.scss`.
 
 ## Admin preview
@@ -613,55 +564,6 @@ announcement stored one, the community card drawn from the stored community data
 URI; and the blog post: its public page with the publication time once
 published, its admin edit page while it is not published yet, or "No blog post yet".
 
-## Community page
-
-`/year_in_review/:year/community` (`YearInReviewCommunitiesController#show`) is the public page of the
-community's year. It has the private page's release gate: before the release it is a 404 for everyone
-but admins (who see the "Not released yet" notice); after it anyone can see it, logged in or not.
-Logged-out visitors of `/year_in_review/:year` are redirected here after the release. Members get a
-link to their own recap, visitors a log-in and a sign-up link. For logged-out visitors the page stores
-`/year_in_review/:year` as Devise's return location, so logging in (from the page, the header or a
-magic link opened in the same browser) brings a member to their own recap.
-
-The page renders `cohort.community` only (string keys), in this order; a section, or a part of one,
-that is not stored is left out, so a section below its privacy threshold simply does not show and the
-page never says "0":
-
-| Section                  | From                                  | Shows                                                                     |
-| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------- |
-| `hero`                   | `hero`                                | Active members, fills, distinct inks filled                               |
-| `numbers`                | `numbers`                             | Each count with the members behind it                                     |
-| `top_inks`               | `top_inks`                            | "Most filled": the first (large swatch, members and fills), then the rest of the top 10 |
-| `most_added_inks`        | `most_added_inks`                     | "Most added": each with the members who added it |
-| `rising_inks`            | `rising_inks`                         | "Biggest climbers": each with the members who added it the year before and this year |
-| `breakout_inks`          | `breakout_inks`                       | "Best newcomers": name and owners; a folded release line as its name, ink count, median owners ("about N each") and its swatches |
-| `colours`                | `colours`                             | Family shares as bars in a generic colour per family; the swatch strip of the most filled inks |
-| `brands`                 | `brands`                              | Top brands with their share of fills; the long tail share and brands filled |
-| `pens`                   | `pens`                                | Top models by members, labelled "among pens matched to a model" with `model_coverage` |
-| `rhythm`                 | `rhythm`                              | Busiest weekday and weekday shares for fills and usage; the 1st of the month |
-| `built_by_the_community` | `built_by_the_community`              | Counts only, never names                                                  |
-| `trends`                 | `trends`                              | One bar chart per series and per colour family, the rising colour        |
-
-- Shares are stored as fractions and shown as percentages with at most one decimal.
-- Names are escaped; swatches are inline `style` attributes and only six-digit hex colours are used.
-- Links to ink (`/inks/:id`), brand (`/brands/:id`) and pen model (`/pen_models/:id`) pages are shown
-  only for ids in `YearInReviewCohort#existing_link_ids`, called once per page (one query); a deleted
-  item keeps its name without a link.
-- Trends are plain CSS bars (no JavaScript, no chart library). A `nil` value is drawn as an empty,
-  dashed gap, not as zero; each chart has an `aria-label` with every year's value. Every trend is
-  labelled with `trends["note"]` ("based on data still in FPC"). Catalogue edits carry the caveat that
-  edits are only recorded since mid-2023, and inks new to FPC that the first years are inflated because
-  the catalogue was empty; the page shows no growth figures. Only the series named in
-  `YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_TRENDS` are shown, in that order; the colour families
-  keep the stored order.
-
-On the production copy the 2025 page takes two queries (the cohort and the links) and about 50 ms.
-
-`/year_in_review/:year/community.svg` is the community card (see Community card), rendered from the
-stored cohort with the same release gate. It is answered with `Cache-Control: max-age=300, private`,
-and opening it does not become the page a logged-out visitor returns to after logging in. Formats other
-than HTML and SVG are a 404.
-
 ## Community card
 
 `YearInReview::CommunityCard.new(cohort)` draws the community's year as a 1200×630 card from
@@ -674,11 +576,11 @@ collection (`year_in_review_card_highlights`, each ink at most once): "Best newc
 `most_added_inks` that is not the newcomer) and "Biggest climber" (the first of `rising_inks` that is
 neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name fitted into its column
 (`year_in_review_svg_fit`, below), a strip of the colour families as wide
-as their shares across the top (the page's generic family colours), and "fpc.ink" with the FPC capybara
+as their shares across the top (a generic colour per family, `YEAR_IN_REVIEW_FAMILY_COLOURS`), and "fpc.ink" with the FPC capybara
 beside it, as on the share images (`year_in_review_svg_capybara`).
 
-- `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
-  `ApplicationController.render`), the same template the SVG route renders. Like the share images it
+- `svg` renders `year_in_reviews/community_card.svg.erb` (outside a request, through
+  `ApplicationController.render`). Like the share images it
   uses system font stacks, escapes text through ERB, removes characters XML does not allow and
   fits the ink names into their columns (`year_in_review_svg_fit`), draws only six-digit hex colours and only known
   colour families, so it stays well-formed XML whatever a name holds.
@@ -753,17 +655,16 @@ request with WebMock.
 
 ## Announcement
 
-A blog post announces the year once it is released; both pages are a 404 for members before, and there
-is no manual step. The rollout runs `YearInReview::Announce.new(cohort).perform` on a released cohort
-until `announced?`. Each part happens once, however often it runs:
+A blog post announces the year. The rollout runs `YearInReview::Announce.new(cohort).perform` on a
+released cohort until `announced?`, which leaves the post unpublished: the owner reads it, edits it if
+needed and publishes it with the admin blog's Publish button. Nothing waits for that: the release
+already opened the members' pages. Each part happens once, however often it runs:
 
 1. Without a stored `community_image_url` it renders the community card PNG, uploads it with
    `SpacesUpload` and stores the URL. Two overlapping runs upload the same file under the same key.
 2. Under a row lock on the cohort (`with_lock`) it creates the blog post and stores `blog_post_id` in
    the same transaction, unless the cohort already has a post: an overlapping run waits and then finds
    it.
-3. It publishes the post with `PublishBlogPost` unless it is published. If publishing failed, the next
-   run publishes the post it created before rather than creating another.
 
 A stored image or post is never replaced, so the owner may edit the post in the admin blog; the post
 cannot be deleted while the cohort points to it: `BlogPost` has the cohort with
@@ -771,7 +672,7 @@ cannot be deleted while the cohort points to it: `BlogPost` has the cohort with
 was not deleted: Cannot delete record because a dependent year in review cohort exists" and keeps the
 post and its reading statuses.
 
-`PublishBlogPost.new(blog_post).perform` is also what the admin blog's Publish button runs: it sets
+`PublishBlogPost.new(blog_post).perform` is what the admin blog's Publish button runs: it sets
 `published_at` only while it is `NULL` (one `UPDATE`), and only then enqueues
 `AfterBlogPostPublished`, which gives every active member an unread status, so the blog's unread-post
 alert shows the post once. It returns whether it published; the admin page says "Blog post was already
@@ -779,12 +680,11 @@ published" otherwise. The `UPDATE` and the enqueue share one transaction, and th
 Redis before the transaction commits (the app does not use Sidekiq's `transactional_push!`), so a post
 is never published without its members being told:
 
-- If the process dies or Redis fails before the push, the transaction rolls back: the post stays
-  unpublished, the cohort is not `announced?`, and the next rollout run publishes it and enqueues the
-  job.
+- If the process dies or Redis fails before the push, the transaction rolls back and the post stays
+  unpublished; pressing Publish again publishes it and enqueues the job.
 - If it dies after the push but before the commit, members get statuses for a post that is still a
   draft. `User#unread` (the alert) lists statuses of published posts only, so they see nothing until
-  the next run publishes the post and enqueues the job again; `AfterBlogPostPublishedForUser` finds or
+  Publish runs again and enqueues the job again; `AfterBlogPostPublishedForUser` finds or
   creates the member's status, so nobody gets it twice and a status already read stays read.
 - The job may run before the commit is visible; it does not check `published_at`, so it tells members
   either way.
@@ -817,15 +717,14 @@ uploading it to the local S3 server about 0.1 s.
 
 ## Link previews
 
-Both pages set Open Graph and Twitter tags through `content_for :head` (`year_in_reviews/_meta`):
+The private page, the page without a recap and the share page set Open Graph and Twitter tags through `content_for :head` (`year_in_reviews/_meta`):
 `og:title`, `og:description`, `og:url`, `og:image` (an absolute URL, 1200×630) and
-`twitter:card=summary_large_image`. The community page's description has the `hero` numbers and the
-most filled ink. The private page and the page without a recap share one generic description, with no
-member data.
+`twitter:card=summary_large_image`. The private page and the page without a recap share one generic
+description, with no member data.
 
 The share page has its own description and image (see Sharing).
 
-`og:image` of the community page, the private page and the page without a recap is the year's
+`og:image` of the private page and the page without a recap is the year's
 community card once the announcement stored it (`community_image_url`,
 `year_in_review_community_og_image_url`). Before that, and on a share page without stored images, it is
 the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),

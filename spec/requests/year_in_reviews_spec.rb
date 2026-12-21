@@ -130,28 +130,29 @@ describe "Year in Review" do
       expect(response.body).not_to include("data-card")
     end
 
-    it "links to the community page" do
+    it "links to the community's blog post once it is published" do
       cohort
       sign_in(user)
+      get "/year_in_review/2025"
+      expect(Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")).to be_nil
 
+      post = create(:blog_post, published_at: Time.current)
+      cohort.update!(blog_post: post)
       get "/year_in_review/2025"
 
       link = Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")
       expect([link.text, link["href"]]).to eq(
-        ["See the community's 2025", "/year_in_review/2025/community"]
+        ["See the community's 2025", "/blog/#{post.to_param}"]
       )
     end
 
-    it "shows the community link when the community has no numbers" do
-      cohort.update!(community: {})
+    it "does not link to a blog post that is not published" do
+      cohort.update!(blog_post: create(:blog_post, published_at: nil))
       sign_in(user)
 
       get "/year_in_review/2025"
 
-      expect(page_text).not_to include("members were busy")
-      expect(Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")["href"]).to eq(
-        "/year_in_review/2025/community"
-      )
+      expect(Nokogiri.HTML(response.body).at_css(".fpc-yir-teaser a")).to be_nil
     end
 
     it "never shows another member's recap or the member's recap of another year" do

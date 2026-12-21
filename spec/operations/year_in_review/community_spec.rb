@@ -63,30 +63,18 @@ describe YearInReview::Community do
   end
 
   describe "year in numbers" do
-    it "counts each number with the members behind it, private inks included" do
+    it "counts fills and the inks and pens added with the members behind them, private inks included" do
       first, second = members(2)
-      used = fill(first, on: Date.new(2026, 3, 1))
+      fill(first, on: Date.new(2026, 3, 1))
       fill(second, on: Date.new(2026, 3, 2))
-      use(used, on: Date.new(2026, 3, 1))
-      use(used, on: Date.new(2026, 3, 2))
-      use(fill(second, on: Date.new(2026, 3, 3)), on: Date.new(2026, 3, 3))
+      fill(second, on: Date.new(2026, 3, 3))
       add_ink(first, private: true)
       add_ink(second, kind: "sample")
       add_pen(first)
       add_pen(second)
-      old_ink(first, kind: "sample", archived_on: Date.new(2026, 4, 1))
-      old_ink(second, kind: "sample", archived_on: Date.new(2026, 4, 1))
-      old_ink(second, kind: "bottle", archived_on: Date.new(2026, 4, 1))
-      old_pen(first, archived_on: Date.new(2026, 4, 1))
 
-      numbers = community[:numbers]
-
-      expect(numbers).to include(
+      expect(community[:numbers]).to eq(
         fills: {
-          count: 3,
-          members: 2
-        },
-        usage_records: {
           count: 3,
           members: 2
         },
@@ -94,79 +82,11 @@ describe YearInReview::Community do
           count: 2,
           members: 2
         },
-        samples_finished: {
+        pens_added: {
           count: 2,
           members: 2
         }
       )
-      expect(numbers).not_to include(:pens_rehomed)
-      expect(numbers).to include(:pens_added)
-    end
-
-    it "counts the members who signed up in the window and are still in the base population" do
-      member(created_at: Time.utc(2026, 2, 1))
-      member(created_at: Time.utc(2026, 11, 12))
-      member(created_at: Time.utc(2026, 11, 13))
-      member(created_at: Time.utc(2026, 3, 1), spam: true)
-      member(created_at: Time.utc(2026, 3, 1), confirmed_at: nil)
-      member(created_at: Time.utc(2025, 12, 31))
-
-      expect(community[:numbers][:new_members]).to eq(count: 2, members: 2)
-    end
-  end
-
-  describe "top inks" do
-    it "ranks public inks by distinct members, then fills" do
-      popular = create(:macro_cluster, manual_ink_name: "Yama-Budo", color: "#9a1c76")
-      busy = create(:macro_cluster)
-      fill_cluster(members(5), popular)
-      busy_members = members(4)
-      fill_cluster(busy_members, busy)
-      fill(
-        busy_members.first,
-        on: Date.new(2026, 7, 1),
-        ink: clustered_ink(busy_members.first, busy)
-      )
-
-      expect(community[:top_inks]).to eq(
-        [
-          {
-            name: popular.reload.name,
-            hex: "#9a1c76",
-            macro_cluster_id: popular.id,
-            members: 5,
-            fills: 5
-          },
-          { name: busy.name, hex: busy.color, macro_cluster_id: busy.id, members: 4, fills: 5 }
-        ]
-      )
-      expect(community[:top_inks].first[:name]).to include("Yama-Budo")
-    end
-
-    it "names an ink only when enough members filled public copies of it in the window" do
-      cluster = create(:macro_cluster)
-      fill_cluster(members(3), cluster)
-      fill_cluster(members(1), cluster, private: true)
-      fill_cluster(members(1, spam: true), cluster)
-      fill_cluster(members(1, created_at: Time.utc(2027, 1, 2)), cluster)
-      fill_cluster(members(1), cluster, on: Date.new(2026, 11, 13))
-      fill_cluster(members(1), cluster, ignored: true)
-
-      expect(community[:top_inks]).to be_empty
-    end
-
-    it "keeps the top inks and puts a few more into the swatch strip" do
-      stub_const("YearInReview::Community::TOP_INKS", 2)
-      stub_const("YearInReview::Community::SWATCHES", 3)
-      4.times do |index|
-        fill_cluster(members(4 + index), create(:macro_cluster, color: format("#%06x", index)))
-      end
-
-      result = community
-
-      expect(result[:top_inks].map { |ink| ink[:members] }).to eq([7, 6])
-      expect(result[:colours][:swatches].map { |ink| ink[:hex] }).to eq(%w[#000003 #000002 #000001])
-      expect(result[:colours][:swatches].first.keys).to eq(%i[name hex macro_cluster_id])
     end
   end
 
@@ -358,115 +278,6 @@ describe YearInReview::Community do
     end
   end
 
-  describe "brands" do
-    it "ranks brands by public fills and measures the long tail outside the big brands" do
-      stub_const("YearInReview::Community::BIG_BRANDS", 1)
-      big = create(:brand_cluster, name: "Diamine")
-      small = create(:brand_cluster, name: "Small")
-      newcomer = create(:brand_cluster, name: "Newcomer")
-      big_ink = create(:macro_cluster, brand_cluster: big)
-      small_ink = create(:macro_cluster, brand_cluster: small)
-      clustered_ink(member, small_ink, at: Time.utc(2025, 1, 1))
-      clustered_ink(member, big_ink, at: Time.utc(2025, 1, 1))
-      clustered_ink(member, big_ink, at: Time.utc(2025, 1, 1))
-      in_year = Time.utc(2026, 2, 1)
-      fill_cluster(members(8), small_ink, at: in_year)
-      fill_cluster(members(4), big_ink, at: in_year)
-      fill_cluster(members(1), create(:macro_cluster, brand_cluster: newcomer), at: in_year)
-      fill_cluster(members(1), create(:macro_cluster), at: in_year)
-      fill_cluster(
-        members(5),
-        create(:macro_cluster, brand_cluster: newcomer),
-        at: in_year,
-        private: true
-      )
-
-      brands = community[:brands]
-
-      expect(brands[:top]).to eq(
-        [
-          { name: "Small", brand_cluster_id: small.id, fills: 8, members: 8, share: 0.5714 },
-          { name: "Diamine", brand_cluster_id: big.id, fills: 4, members: 4, share: 0.2857 }
-        ]
-      )
-      expect(brands[:long_tail]).to eq(share: 0.7143, brands_filled: 3)
-    end
-
-    it "leaves out the long tail when fewer members than the aggregate threshold filled public inks" do
-      brand_ink = create(:macro_cluster, brand_cluster: create(:brand_cluster))
-      fill_cluster(members(1), brand_ink)
-      fill_cluster(members(2), brand_ink, private: true)
-
-      expect(community[:brands]).not_to have_key(:long_tail)
-    end
-  end
-
-  describe "pens" do
-    def modelled_pen(user, model)
-      variant =
-        create(:pens_model_variant, model_micro_cluster: create(:pens_model_micro_cluster, model:))
-      old_pen(user, pens_micro_cluster: create(:pens_micro_cluster, model_variant: variant))
-    end
-
-    it "ranks pen models by the members who filled them, among pens matched to a model" do
-      eco = create(:pens_model, brand: "TWSBI", model: "Eco")
-      rare = create(:pens_model)
-      members(4).each { |user| fill(user, on: Date.new(2026, 6, 1), pen: modelled_pen(user, eco)) }
-      members(3).each { |user| fill(user, on: Date.new(2026, 6, 1), pen: modelled_pen(user, rare)) }
-      members(1).each { |user| fill(user, on: Date.new(2026, 6, 1)) }
-
-      expect(community[:pens]).to eq(
-        top_models: [{ name: "TWSBI Eco", pens_model_id: eco.id, members: 4, fills: 4 }],
-        model_coverage: 0.875
-      )
-    end
-  end
-
-  describe "rhythm" do
-    it "finds the busiest weekday of fills and of usage" do
-      fillers = members(2)
-      sunday = Date.new(2026, 6, 7)
-      monday = Date.new(2026, 6, 8)
-      fills = fillers.map { |user| fill(user, on: sunday) }
-      fill(fillers.first, on: monday)
-      fills.each { |filled| use(filled, on: monday) }
-
-      rhythm = community[:rhythm]
-
-      expect(rhythm[:fills][:busiest]).to eq("Sunday")
-      expect(rhythm[:fills][:shares]).to include("Sunday" => 0.6667, "Monday" => 0.3333)
-      expect(rhythm[:fills][:shares].keys).to eq(
-        %w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday]
-      )
-      expect(rhythm[:usage]).to eq(
-        busiest: "Monday",
-        shares: { "Monday" => 1.0 }.reverse_merge(Date::DAYNAMES.index_with(0.0))
-      )
-    end
-
-    it "leaves out the weekdays of fills and usage with too few members behind them" do
-      use(fill(member, on: Date.new(2026, 6, 7)), on: Date.new(2026, 6, 8))
-      add_ink(member)
-
-      expect(community[:rhythm]).not_to include(:fills, :usage)
-    end
-
-    it "shares out the fills on the first of a month once enough members filled on one" do
-      members(5).each { |user| fill(user, on: Date.new(2026, 3, 1)) }
-      members(5).each { |user| fill(user, on: Date.new(2026, 3, 2)) }
-
-      expect(community[:rhythm][:first_of_month]).to eq(share: 0.5, fills: 5, members: 5)
-    end
-
-    it "leaves out the first of the month with too few members behind it" do
-      fillers = members(4)
-      fillers.each { |user| fill(user, on: Date.new(2026, 3, 1)) }
-      fillers.each { |user| fill(user, on: Date.new(2026, 4, 1)) }
-
-      expect(community[:rhythm]).not_to include(:first_of_month)
-    end
-  end
-
   describe "built by the community" do
     it "counts what people did, without the system's work" do
       reviewers = members(2)
@@ -488,11 +299,8 @@ describe YearInReview::Community do
 
       built = community[:built_by_the_community]
 
+      expect(built).not_to include(:review_submissions)
       expect(built).to include(
-        review_submissions: {
-          count: 2,
-          members: 2
-        },
         approved_reviews: {
           count: 2,
           members: 2

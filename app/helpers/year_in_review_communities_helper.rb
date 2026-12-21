@@ -1,10 +1,4 @@
 module YearInReviewCommunitiesHelper
-  YEAR_IN_REVIEW_LINK_PATHS = {
-    "macro_cluster_id" => :ink_path,
-    "brand_cluster_id" => :brand_path,
-    "pens_model_id" => :pen_model_path
-  }.freeze
-
   YEAR_IN_REVIEW_FAMILY_COLOURS = {
     "red" => "#c0392b",
     "orange" => "#e67e22",
@@ -23,16 +17,6 @@ module YearInReviewCommunitiesHelper
     "active_members" => "members busy with ink",
     "fills" => "fills",
     "distinct_inks_filled" => "different inks filled"
-  }.freeze
-
-  YEAR_IN_REVIEW_NUMBERS = {
-    "fills" => ["fills", "logged by %{members}"],
-    "usage_records" => ["usage records", "from %{members} who track writing days"],
-    "inks_added" => ["inks added", "by %{members}"],
-    "pens_added" => ["pens added", "by %{members}"],
-    "samples_finished" => ["samples finished", "by %{members}"],
-    "pens_rehomed" => ["pens moved on", "by %{members}"],
-    "new_members" => ["new members", nil]
   }.freeze
 
   YEAR_IN_REVIEW_CONTRIBUTIONS = {
@@ -55,43 +39,8 @@ module YearInReviewCommunitiesHelper
     "colour_cleanups" => "%{count} inks got their colours cleaned up"
   }.freeze
 
-  YEAR_IN_REVIEW_TRENDS = {
-    "members_active" => ["Members busy with ink", nil],
-    "fills" => ["Fills", nil],
-    "members_who_filled" => ["Members who filled a pen", nil],
-    "usage_records" => ["Usage records", nil],
-    "usage_writers" => ["Members who track writing days", nil],
-    "brands_filled" => ["Ink brands filled", nil],
-    "inks_added" => ["Inks added", nil],
-    "pens_added" => ["Pens added", nil],
-    "review_submissions" => ["Review submissions", nil],
-    "approved_reviews" => ["Reviews added", nil],
-    "catalogue_edits" => [
-      "Ink and brand page edits",
-      "Edits are only recorded since mid-2023, so 2023 is partial."
-    ],
-    "inks_first_on_fpc" => [
-      "Inks new to FPC",
-      "In FPC's first years the catalogue was nearly empty, so almost every ink added was new to " \
-        "FPC: those years are inflated."
-    ]
-  }.freeze
-
-  YEAR_IN_REVIEW_WEEKDAYS = %w[Monday Tuesday Wednesday Thursday Friday Saturday Sunday].freeze
-
-  def year_in_review_link(item, key, link_ids)
-    id = item[key]
-    return item["name"] unless id && link_ids.fetch(key, Set.new).include?(id)
-
-    link_to item["name"], public_send(YEAR_IN_REVIEW_LINK_PATHS.fetch(key), id)
-  end
-
   def year_in_review_percent(share)
     number_to_percentage(share.to_f * 100, precision: 1, strip_insignificant_zeros: true)
-  end
-
-  def year_in_review_family_style(family)
-    year_in_review_swatch_style(YEAR_IN_REVIEW_FAMILY_COLOURS[family])
   end
 
   def year_in_review_members(count)
@@ -121,6 +70,11 @@ module YearInReviewCommunitiesHelper
     end
   end
 
+  def year_in_review_blog_post(cohort)
+    post = cohort.blog_post
+    post if post&.published?
+  end
+
   def year_in_review_hero_sentence(year, hero)
     hero = hero.to_h
     return if hero["active_members"].to_i.zero?
@@ -134,17 +88,6 @@ module YearInReviewCommunitiesHelper
       end
     end
     "#{sentence}."
-  end
-
-  def year_in_review_top_inks(community)
-    inks = Array(community.to_h["top_inks"])
-    return [] unless year_in_review_named_ink?(inks.first)
-
-    inks.select { |ink| year_in_review_named_ink?(ink) }
-  end
-
-  def year_in_review_ink_of_the_year(community)
-    year_in_review_top_inks(community).first
   end
 
   def year_in_review_breakout_ink(community)
@@ -192,16 +135,6 @@ module YearInReviewCommunitiesHelper
     year_in_review_added(inks:, pens:)
   end
 
-  def year_in_review_community_description(cohort)
-    community = cohort.community.to_h
-    ink = year_in_review_ink_of_the_year(community)
-    [
-      year_in_review_hero_sentence(cohort.year, community["hero"]),
-      ("Most filled ink: #{ink["name"]}." if ink),
-      "The community's year in ink on Fountain Pen Companion."
-    ].compact.join(" ")
-  end
-
   def year_in_review_og_image_url
     "#{request.base_url}/images/year_in_review/community.png"
   end
@@ -234,46 +167,6 @@ module YearInReviewCommunitiesHelper
       left += span
       strip
     end
-  end
-
-  def year_in_review_trend_bars(years, values)
-    values = Array(values)
-    highest = [values.compact.max.to_f, Float::EPSILON].max
-    Array(years).each_with_index.map do |year, index|
-      value = values[index]
-      {
-        year:,
-        value:,
-        height: value.nil? ? nil : [(value * 100.0 / highest).round, value.positive? ? 4 : 0].max
-      }
-    end
-  end
-
-  def year_in_review_trend_label(bars, percent: false)
-    bars
-      .map do |bar|
-        value =
-          if bar[:value].nil?
-            "no data"
-          elsif percent
-            year_in_review_percent(bar[:value])
-          else
-            number_with_delimiter(bar[:value])
-          end
-        "#{bar[:year]}: #{value}"
-      end
-      .join(", ")
-  end
-
-  def year_in_review_trend_series(trends)
-    series = trends.to_h["series"].to_h
-    YEAR_IN_REVIEW_TRENDS.filter_map do |name, (title, caveat)|
-      [name, title, caveat, series[name]] if series[name].is_a?(Array)
-    end
-  end
-
-  def year_in_review_weekday_bars(shares)
-    YEAR_IN_REVIEW_WEEKDAYS.filter_map { |day| [day, shares[day]] if shares.to_h.key?(day) }
   end
 
   private

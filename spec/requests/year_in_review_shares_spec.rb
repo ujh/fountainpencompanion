@@ -429,6 +429,27 @@ describe "Year in Review sharing" do
       expect(share_card_svg_text(response.body)).to include("by Ink Friend")
     end
 
+    it "invites visitors to sign up, and links to the community's blog post once it is published" do
+      recap = published_recap.reload
+
+      get "/y/#{recap.share_token}"
+      links = document.css("[data-share='invitation'] a").map { [_1.text, _1["href"]] }
+      expect(links).to eq([["Sign up", "/users/sign_up"]])
+
+      post = create(:blog_post, published_at: Time.current)
+      cohort.update!(blog_post: post)
+      get "/y/#{recap.share_token}"
+      links = document.css("[data-share='invitation'] a").map { [_1.text, _1["href"]] }
+      expect(links).to eq(
+        [["See the community's 2025", "/blog/#{post.to_param}"], ["sign up", "/users/sign_up"]]
+      )
+
+      sign_in(create(:user))
+      get "/y/#{recap.share_token}"
+      links = document.css("[data-share='invitation'] a").map { [_1.text, _1["href"]] }
+      expect(links).to eq([["See the community's 2025", "/blog/#{post.to_param}"]])
+    end
+
     describe "heading" do
       it "has the year as its page heading" do
         recap = published_recap.reload

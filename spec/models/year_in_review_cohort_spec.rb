@@ -97,14 +97,11 @@ describe YearInReviewCohort do
   end
 
   describe "#announced?" do
-    it "is true once the released cohort's blog post is published" do
+    it "is true once the released cohort has its blog post, published or not" do
       cohort = create(:year_in_review_cohort, :released)
       expect(cohort).not_to be_announced
 
       cohort.update!(blog_post: create(:blog_post))
-      expect(cohort).not_to be_announced
-
-      cohort.blog_post.update!(published_at: Time.current)
       expect(cohort).to be_announced
     end
 
@@ -224,53 +221,6 @@ describe YearInReviewCohort do
       expect(cohort.ranking_bucket(:fills, 0)).to be_nil
       expect(cohort.ranking_bucket(:usage_days, 3)).to be_nil
       expect(cohort.ranking_bucket(:distinct_inks_filled, 3)).to be_nil
-    end
-  end
-
-  describe "#existing_link_ids" do
-    it "returns the linked ids of the community page that still exist, in one query" do
-      ink = create(:macro_cluster)
-      deleted_ink = create(:macro_cluster)
-      brand = create(:brand_cluster, id: deleted_ink.id + 1)
-      pen = create(:pens_model, id: deleted_ink.id + 2)
-      cohort =
-        create(
-          :year_in_review_cohort,
-          community: {
-            "top_inks" => [
-              { "name" => "Ink", "macro_cluster_id" => ink.id },
-              { "name" => "Gone", "macro_cluster_id" => deleted_ink.id }
-            ],
-            "colours" => {
-              "swatches" => [{ "macro_cluster_id" => ink.id }]
-            },
-            "brands" => {
-              "top" => [{ "brand_cluster_id" => brand.id }]
-            },
-            "pens" => {
-              "top_models" => [{ "pens_model_id" => pen.id }]
-            }
-          }
-        ).reload
-      deleted_ink.destroy!
-
-      ids = nil
-      assert_queries_match(/SELECT/, count: 1) { ids = cohort.existing_link_ids }
-
-      expect(ids).to eq(
-        "macro_cluster_id" => Set[ink.id],
-        "brand_cluster_id" => Set[brand.id],
-        "pens_model_id" => Set[pen.id]
-      )
-    end
-
-    it "makes no query without links" do
-      cohort = create(:year_in_review_cohort, community: { "hero" => { "fills" => 3 } }).reload
-
-      ids = nil
-      assert_queries_match(/SELECT/, count: 0) { ids = cohort.existing_link_ids }
-
-      expect(ids.values).to all(be_empty)
     end
   end
 

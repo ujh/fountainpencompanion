@@ -17,4 +17,6 @@ div class="fpc-yir"
       - sentence = year_in_review_hero_sentence(@cohort.year, @cohort.community.to_h["hero"])
       - if sentence
         p= sentence
-      p class="mb-0"= link_to "See the community's #{@cohort.year}", year_in_review_community_path(@cohort.year)
+      - post = year_in_review_blog_post(@cohort)
+      - if post
+        p class="mb-0"= link_to "See the community's #{@cohort.year}", blog_path(post)

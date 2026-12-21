@@ -118,7 +118,7 @@ describe GenerateYearInReviews do
     it "keeps every recap when the cohort cannot be built" do
       old_ink(gone = member)
       stale = create(:year_in_review, user: gone, cohort:)
-      allow(YearInReview::Trends).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
+      allow(YearInReview::Community).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
 
       expect { generate }.to raise_error(ActiveRecord::StatementInvalid)
 

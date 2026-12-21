@@ -32,17 +32,17 @@ describe YearInReview::Announce do
     )
   end
 
-  it "publishes one blog post with the community card and keeps it on the cohort" do
+  it "creates one unpublished blog post with the community card and keeps it on the cohort, for the owner to publish" do
     described_class.new(cohort).perform
 
     blog_post = cohort.reload.blog_post
-    expect(blog_post).to be_published
+    expect(blog_post).not_to be_published
     expect(blog_post.title).to eq("FPC 2026 in ink: the community's Year in Review")
     expect(blog_post.first_image).to eq(cohort.community_image_url)
     expect(blog_post.body).to eq(
       YearInReview::Announcement.new(cohort, image_url: cohort.community_image_url).body
     )
-    expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[blog_post.id]])
+    expect(AfterBlogPostPublished.jobs).to be_empty
     expect(cohort).to be_announced
   end
 
@@ -51,7 +51,6 @@ describe YearInReview::Announce do
 
     expect(uploads.size).to eq(1)
     expect(BlogPost.count).to eq(1)
-    expect(AfterBlogPostPublished.jobs.size).to eq(1)
   end
 
   it "keeps a stored image and post instead of making new ones" do
@@ -66,37 +65,6 @@ describe YearInReview::Announce do
       title: "Edited by the owner",
       published_at: Time.utc(2027, 1, 3)
     )
-    expect(AfterBlogPostPublished.jobs).to be_empty
-  end
-
-  it "publishes the post it created before when publishing failed" do
-    allow(PublishBlogPost).to receive(:new).and_raise(Redis::CannotConnectError)
-
-    expect { described_class.new(cohort).perform }.to raise_error(Redis::CannotConnectError)
-    unpublished = cohort.reload.blog_post
-    expect(unpublished).not_to be_published
-
-    allow(PublishBlogPost).to receive(:new).and_call_original
-    described_class.new(YearInReviewCohort.find(cohort.id)).perform
-
-    expect(BlogPost.sole).to eq(unpublished)
-    expect(unpublished.reload).to be_published
-    expect(uploads.size).to eq(1)
-  end
-
-  it "is not announced while members cannot be told, and tells them on the next run" do
-    allow(AfterBlogPostPublished).to receive(:perform_async).and_raise(
-      RedisClient::CannotConnectError
-    )
-
-    expect { described_class.new(cohort).perform }.to raise_error(RedisClient::CannotConnectError)
-    expect(cohort.reload).not_to be_announced
-
-    allow(AfterBlogPostPublished).to receive(:perform_async).and_call_original
-    described_class.new(YearInReviewCohort.find(cohort.id)).perform
-
-    expect(cohort.reload).to be_announced
-    expect(AfterBlogPostPublished.jobs.map { |job| job["args"] }).to eq([[cohort.blog_post_id]])
   end
 
   it "creates neither post nor image when the upload fails, and tries again next time" do
@@ -110,7 +78,7 @@ describe YearInReview::Announce do
 
     described_class.new(cohort).perform
 
-    expect(cohort.reload.blog_post).to be_published
+    expect(cohort.reload.blog_post).to be_present
   end
 
   it "leaves a cohort that is not released alone" do
