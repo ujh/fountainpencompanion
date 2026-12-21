@@ -7,6 +7,7 @@ class YearInReviewsController < ApplicationController
     @recap = current_user.year_in_reviews.find_by(cohort: @cohort)
     if @recap
       @tips = YearInReview::Tips.still_relevant(current_user, @recap.data["discover"])
+      @share = YearInReview::ShareCard.new(@recap)
       render :show
     else
       render :no_recap

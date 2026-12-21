@@ -314,3 +314,58 @@
     margin-bottom: b.$spacer * 0.5;
   }
 }
+
+.fpc-yir-share {
+  &__byline {
+    color: var(--fpc-muted-text-color);
+    font-size: b.$font-size-lg;
+  }
+
+  &__pen {
+    font-size: b.$font-size-lg;
+  }
+}
+
+.fpc-yir-share-step {
+  &__form {
+    max-width: 80ch;
+    margin-bottom: b.$spacer;
+  }
+
+  &__actions,
+  &__links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: b.$spacer * 0.5;
+    margin-top: b.$spacer;
+  }
+
+  &__links {
+    padding-left: 0;
+    list-style: none;
+    gap: b.$spacer;
+  }
+
+  &__published {
+    max-width: 80ch;
+
+    .input-group {
+      margin-bottom: b.$spacer;
+    }
+  }
+
+  &__stop {
+    margin-bottom: b.$spacer;
+  }
+
+  &__preview-title {
+    font-size: b.$h5-font-size;
+    margin-top: b.$spacer * 1.5;
+  }
+
+  &__preview {
+    padding: b.$spacer;
+    border: 1px dashed var(--bs-border-color);
+    border-radius: b.$border-radius;
+  }
+}

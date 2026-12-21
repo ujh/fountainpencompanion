@@ -324,7 +324,8 @@ class YearInReview::Cards
       inks: brand_inks.size,
       total_inks: inks.size,
       brands: groups.size,
-      collected_ink_id: representative.id
+      collected_ink_id: representative.id,
+      collected_ink_ids: (brand_inks.map(&:id).sort if share?)
     )
   end
 
