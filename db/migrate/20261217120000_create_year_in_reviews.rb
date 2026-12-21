@@ -21,7 +21,6 @@ class CreateYearInReviews < ActiveRecord::Migration[8.1]
       t.string :profile
       t.jsonb :data, null: false, default: {}
       t.jsonb :share_data, null: false, default: {}
-      t.jsonb :share_options, null: false, default: { pen: true, name: false }
       t.string :share_token
       t.datetime :published_at
       t.datetime :generated_at, null: false

@@ -210,7 +210,7 @@ describe Admins::YearInReviewsController do
       expect(response).to redirect_to(new_user_session_path)
     end
 
-    it "renders the stored recap with the application layout and the card partials" do
+    it "renders the stored recap's share images with the application layout" do
       create(:year_in_review, user: previewed, cohort:, profile: "P1", data: recap_data(year: 2026))
       sign_in(admin)
 
@@ -222,46 +222,11 @@ describe Admins::YearInReviewsController do
         "Admin preview of user #{previewed.id}'s 2026 recap.",
         "Stored recap, profile P1"
       )
-      expect(document.at_css(".fpc-yir__intro").text.squish).to start_with(
-        "It counts everything from 1 January 2026"
-      )
-      expect(response.body).not_to include("Only you can see this page")
-      YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.each_key do |type|
-        expect(document.css("[data-card='#{type}']")).to be_present, "#{type} is missing"
-      end
-    end
-
-    it "shows the member's landscape and story share images with their current choices" do
-      recap =
-        create(
-          :year_in_review,
-          user: previewed,
-          cohort:,
-          profile: "P1",
-          data: recap_data(year: 2026)
-        )
-      recap.update!(share_options: { "name" => true, "pen" => false })
-      sign_in(admin)
-
-      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
-
       section = document.at_css("[data-section='share_images']")
-      expect(section.text.squish).to include("(name shown, pen hidden)")
       expect(section.css("img[data-share='image']").map { _1["data-size"] }).to eq(
         %w[landscape story]
       )
       expect(section.css("img").map { _1["src"] }).to all(start_with("data:image/svg+xml;base64,"))
-    end
-
-    it "hides the rankings of a member who turned them off, as the member sees the page" do
-      previewed.update!(preferences: { "year_in_review_rankings" => false })
-      create(:year_in_review, user: previewed, cohort:, profile: "P1", data: recap_data(year: 2026))
-      sign_in(admin)
-
-      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
-
-      expect(document.css("[data-card='ranking']")).to be_empty
-      expect(document.at_css("[data-section='rankings-hidden']")).to be_present
     end
 
     it "builds a recap on the fly for a member without one and does not save it" do
@@ -276,8 +241,7 @@ describe Admins::YearInReviewsController do
       expect(document.at_css(".fpc-yir-preview").text.squish).to include(
         "Not stored: built just now and not saved, profile P2."
       )
-      expect(document.at_css("[data-card='fills']").text).to include("3")
-      expect(response.body).to include("Preview Ink")
+      expect(share_card_svg_text(response.body)).to include("Preview Ink")
     end
 
     it "says so when the member is not eligible or had no activity in the year" do

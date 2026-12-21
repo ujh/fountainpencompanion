@@ -36,21 +36,13 @@ class YearInReview::ShareCard
 
   def cohort = recap.cohort
 
-  def show_pen? = recap.share_options.to_h.fetch("pen", true) == true
+  def name = recap.user.public_name
 
-  def show_name? = recap.share_options.to_h["name"] == true
-
-  def name
-    recap.user.public_name if show_name?
-  end
-
-  def avatar?
-    show_name? && !recap.user.private?
-  end
+  def avatar? = !recap.user.private?
 
   def favourite_pen
     pen = recap.share_data["favourite_pen"]
-    pen if show_pen? && pen.is_a?(Hash) && pen["name"].present?
+    pen if pen.is_a?(Hash) && pen["name"].present?
   end
 
   def sections

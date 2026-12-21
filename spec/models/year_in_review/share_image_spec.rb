@@ -9,10 +9,6 @@ describe YearInReview::ShareImage do
       :year_in_review,
       user:,
       share_token: "Tok3n",
-      share_options: {
-        "pen" => true,
-        "name" => true
-      },
       share_data: {
         "sections" => {
           "your_year" => [recap_card("fills", "fills" => 45, "inks" => 6)]
@@ -44,10 +40,11 @@ describe YearInReview::ShareImage do
       expect(name["x"].to_i).to be > image["x"].to_i + image["width"].to_i
     end
 
-    it "leaves the avatar out without the name (#{size})" do
-      recap.update!(share_options: { "pen" => true, "name" => false })
+    it "puts the name where the avatar would be without one (#{size})" do
+      name = svg(size).css("text").find { _1.text.start_with?("by ") }
 
-      expect(svg(size, avatar:).at_css("image.avatar")).to be_nil
+      expect(svg(size).at_css("image.avatar")).to be_nil
+      expect(name["x"].to_i).to eq(svg(size).css("text").first["x"].to_i)
     end
   end
 
@@ -158,16 +155,14 @@ describe YearInReview::ShareImage do
       expect(texts.join(" ")).not_to include("...")
     end
 
-    it "shows how long the member has been on FPC, under the name or in its place (#{size})" do
+    it "shows how long the member has been on FPC, under the name (#{size})" do
       intro = recap_card("intro", "member_since" => 2017, "member_year" => 9, "new_member" => false)
       recap.update!(share_data: { "sections" => { "your_year" => [intro] } })
-      named = svg(size).at_css("text.tenure")
+      tenure = svg(size).at_css("text.tenure")
+      name = svg(size).css("text").find { _1.text.start_with?("by ") }
 
-      recap.update!(share_options: { "pen" => true, "name" => false })
-      unnamed = svg(size).at_css("text.tenure")
-
-      expect([named.text, unnamed.text]).to all(eq("Member since 2017 · 9th year on FPC"))
-      expect(named["y"].to_i).to be > unnamed["y"].to_i
+      expect(tenure.text).to eq("Member since 2017 · 9th year on FPC")
+      expect(tenure["y"].to_i).to be > name["y"].to_i
     end
 
     it "shows the inks and pens added beside the rankings, not among the numbers (#{size})" do

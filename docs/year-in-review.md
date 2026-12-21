@@ -7,17 +7,18 @@ The data layer of a yearly recap for members. What exists so far:
 - the time window of a year, the population of members who get a recap, and their activity in the year;
 - the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
   over the years;
-- the recap of one member: the cards of the private page, the subset a share card may show, an activity
-  profile and the "Features to try" tips of the private page, with their check when the page is shown;
+- the recap of one member: its stored cards, the subset a share card may show, an activity profile and
+  tips of features to try;
 - the generation run that builds the cohort and every member's recap, and the rollout job that generates
   and releases the previous year in January without anyone's help, or any past year when started by
   hand;
-- the member's private page, its release gate, and an admin preview of any member's recap;
+- the member's private page (their share image and the share step), its release gate, and an admin
+  preview of any member's share images;
 - the public community page of the year and the pages' link preview tags;
 - the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
   bucket, and the blog post that announces the year;
 - sharing: a member publishes a share card with a revocable link, as a page and as an SVG image; a job
-  renders it as two PNGs (with the member's avatar when they show their name), stores them in the
+  renders it as two PNGs (with the member's avatar), stores them in the
   bucket and renders them again whenever what they show changes; the member downloads or shares them;
 - a preference that hides a member's ranking badges.
 
@@ -47,7 +48,6 @@ the cohort's year (validated).
 | `profile`                    | Activity profile, for QA and sampling                                      |
 | `data`                       | The private recap                                                          |
 | `share_data`                 | The subset that the share card may show                                    |
-| `share_options`              | The member's share card choices, default `{"pen": true, "name": false}`; read with string keys |
 | `share_token`                | Token of the share link, unique, `NULL` while not published                |
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
 | `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url", "preview"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
@@ -239,13 +239,10 @@ JSON boolean (`BOOLEAN_PREFERENCE_KEYS`): `"0"`, `"false"` and `false` store `fa
 and `true` store `true`; blank or `null` removes the key (on); anything else is a 400. The JSON API
 takes the same values.
 
-Turned off, the rankings are hidden when shown, not removed: the private page (and the admin preview of
-that member) leaves out the rankings section and says "Your rankings are hidden" with a link back to
-the account page, and `ShareCard#sections` drops the `rankings` section, so the share page, the
-preview and both images have no badges (changing the choice renders the stored images again). The stored recap keeps its ranking cards, so turning the
+Turned off, the rankings are hidden when shown, not removed: `ShareCard#sections` drops the `rankings`
+section, so the share page, the preview and both images have no badges (changing the choice renders the stored images again). The stored recap keeps its ranking cards, so turning the
 choice on again brings them back without a rebuild. Members who hid their badges stay in the
-histograms, which are built without looking at preferences. The rankings section of the private page links to
-the account page's checkbox (`/account#year-in-review-rankings`).
+histograms, which are built without looking at preferences.
 
 ### Community numbers
 
@@ -327,8 +324,8 @@ family with a value in at most one year is dropped, as are the leading years wit
 
 `YearInReview::Build.new(user:, cohort:).perform` builds one member's recap for the cohort's year and
 saves it in one upsert on `(user_id, year)`, so two jobs for the same member cannot both insert a row: it
-updates the member's row for that year if there is one (same id; `share_token`, `published_at` and
-`share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data` and
+updates the member's row for that year if there is one (same id; `share_token` and `published_at` stay
+as they are) and sets `cohort`, `profile`, `data`, `share_data` and
 `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
 eligible. `attributes` returns the same values without saving (for a dry run), and `preview` an
 unsaved `YearInReview` with them (for the admin preview), both `nil` when the member is not eligible.
@@ -419,8 +416,8 @@ value, or `welcome` when the member has fewer than four content cards (every car
 
 ### Features to try
 
-`YearInReview::Tips.new(window:, user_ids:).perform` picks the tips of the private page's "Features to
-try" section: `{user_id => [tip]}`, up to six tips per member (`user_ids: nil` means every eligible
+`YearInReview::Tips.new(window:, user_ids:).perform` picks the tips stored with the recap in
+`data["discover"]` (no page shows them): `{user_id => [tip]}`, up to six tips per member (`user_ids: nil` means every eligible
 member; `Build` passes the member alone). It reads the member's current data, not the data at the cutoff,
 because a tip is about what the member can still try. `eligible` returns every tip a member qualifies for,
 before the cap. On the production copy it takes about 50 ms for one member and about 2 s for all 2,712
@@ -470,23 +467,6 @@ ideas". Each stored tip is `{"key", "lane", "values", "check"}`.
 filled in) and `links` (`label` and `path` from the route helpers). The values in `text` come from the
 member's data (pen and ink names), so templates must escape them.
 
-`YearInReview::Tips.still_relevant(user, data["discover"])` drops, when the page is shown, the tips
-whose feature the member used since, plus the community tips whose ink got a description or a review
-or no longer exists. It arranges the rest again and returns `tips`, `shown` (first three), `more` and
-`empty_state?` (no tips left, or none stored). The checks come from `YearInReview::FeatureUse`, the same
-definitions the generation uses: the public name, dashboard and column checks read the user record, and
-the others are EXISTS subqueries in one query, so six stored tips cost one query. Tips with a key or check
-this code no longer knows are dropped.
-
-## Generation
-
-Two Sidekiq workers on the `low` queue build a year:
-
-- `GenerateYearInReviews` (`perform(year)`, run inline by the rollout) runs `BuildCohort` with the
-  year's own cutoff (today's UTC date, at most January 1 of the next year), deletes the year's recaps of
-  members who are not in the eligible set any more, and then pushes one `GenerateYearInReviewForUser`
-  job per eligible member with `Sidekiq::Client.push_bulk`, 1,000 per call. It has no retries: a failed
-  run is started again by the rollout. When `BuildCohort` fails, nothing is deleted or enqueued.
 - `GenerateYearInReviewForUser.perform_async(cohort_id, user_id)` runs `Build` for the member and the
   cohort. It does nothing when the cohort is gone, and deletes the member's recap of that year when
   `Build` finds the member no longer eligible (for example marked as spam since the cohort was built).
@@ -494,8 +474,8 @@ Two Sidekiq workers on the `low` queue build a year:
   leave one row.
 
 Stale recaps are found by member, never by `generated_at`: a second run keeps the cohort's id and
-`released_at` and every eligible member's row with its `share_token`, `published_at` and
-`share_options`, and only replaces the built values.
+`released_at` and every eligible member's row with its `share_token` and `published_at`, and only
+replaces the built values.
 
 ### Tracking a run
 
@@ -600,56 +580,33 @@ Nothing has to be started by hand. Things worth a look:
 
 ## Private page
 
-`/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's recap of the year.
-It reads the stored cohort and recap, runs the tips' check (one query) and the share preview's ink
-check (one query when the share card names inks); it computes nothing else, so the page costs the same
-few queries whatever the recap holds.
+`/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's share image of the
+year and the share step (see Sharing): nothing else of the recap. It reads the stored cohort and recap
+and runs the share preview's ink check (one query when the share card names inks), so the page costs
+the same few queries whatever the recap holds.
 
 | Visitor                    | Before the release (`released_at` `NULL`) | After the release                        |
 | -------------------------- | ----------------------------------------- | ---------------------------------------- |
-| Logged out                 | 404                                       | Redirect to the community page           |
-| Member with a recap        | 404                                       | The recap                                |
-| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and a link to the community page; no tips |
+| Logged out                 | 404                                       | Redirect to the log-in page, then back   |
+| Member with a recap        | 404                                       | The share image and the share step       |
+| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and a link to the community page |
 | Admin                      | Like a member after the release, with a "Not released yet" notice | Like a member              |
 | Any year without a cohort  | 404                                       | 404                                      |
 
 `YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin. The
 `VisibleYearInReviewCohort` controller concern applies it to the private and the community page.
-
-The page renders `data` only; `share_data` is for the share card. It links to the community page
-above the recap. The sections come in a fixed order
-(`your_year`, `collection`, `contributions`, `rankings`; `YearInReviewsHelper::YEAR_IN_REVIEW_SECTIONS`),
-whatever order jsonb returns, and a section without cards is left out. Each card is rendered by the
-partial its `type` names in `YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS`
-(`app/views/year_in_reviews/cards/`); a type the allowlist does not know is skipped, so an old recap with a
-retired card still renders. Every card element carries `data-card` with its type.
-
-- Numbers are formatted with delimiters and words pluralised; values that are not stored are not
-  mentioned, so a page never says "0".
-- Everything members typed (ink, pen and brand names, the tips' text) is escaped by the templates.
-- Inks with `"private" => true` show a "private" badge ("Private ink: only its owner sees its name").
-- Swatches and the monthly bars of "Days with ink" are inline `style` attributes (the CSP allows inline
-  styles); a swatch whose colour is not a six-digit hex colour is left out.
-- Rankings read "Top 10% of FPC members who log fills" (or "who track writing days"), never a rank.
-
-"Features to try" follows the recap: `YearInReview::Tips.still_relevant(member, data["discover"])` drops
-what the member used since; the first three tips show, the rest sit in a "More ideas" disclosure
-(`<details>`, no JavaScript). With no tips left the section points at what's new (review loves and
-problem reports). The share step comes last (see Sharing). The styles live in
-`app/javascript/stylesheets/year_in_review.scss`.
+The styles live in `app/javascript/stylesheets/year_in_review.scss`.
 
 ## Admin preview
 
 `/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members,
 members whose job has not finished (`pending_user_ids`), recaps per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
-first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which renders
-that member's stored recap with the same partials in the application layout, released or not, without
-the member page's "Only you can see this page". For a member without a stored recap it builds one with
-`YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
-says that the member is not eligible or had no activity in the year. Below the recap, "Share images"
-shows the member's landscape and story images with their current choices (name and pen, said above
-them), through `year_in_review_share_card_image`: the stored PNG while it matches, else the SVG as a
-`data:` URI.
+first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which shows
+that member's landscape and story share images in the application layout, released or not, through
+`year_in_review_share_card_image`: the stored PNG while it matches, else the SVG as a `data:` URI. For
+a member without a stored recap it builds one with `YearInReview::Build#preview` (unsaved; the one
+per-member aggregate on a web request, admins only), or says that the member is not eligible or had no
+activity in the year.
 
 Under each cohort's table the page shows the stored community image or, before the
 announcement stored one, the community card drawn from the stored community data as an SVG `data:`
@@ -884,39 +841,27 @@ magick -font "/System/Library/Fonts/Supplemental/Georgia Bold.ttf" community.svg
 ## Sharing
 
 A member can publish a share card of their recap. It shows `share_data` only (see Share data), never
-`data`, with the member's choices applied when it is shown, so changing a choice needs no rebuild.
+`data`, always with the member's public name and favourite pen.
 
-### Publishing and choices
+### Publishing
 
-`YearInReview::UpdateShare.new(recap, params).perform` saves the member's choices and returns whether it
-saved. `params` may hold:
-
-| Key         | Effect                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| `pen`       | Show the favourite pen (`share_options["pen"]`, on by default)                               |
-| `name`      | Show the member's name (`share_options["name"]`, off by default)                             |
-| `published` | True: publish, unless published already; false: stop sharing. Left out: no change            |
-
-When it saved a change to the token or the choices of a recap that is published or still has stored
-images, it enqueues `RefreshYearInReviewShareImages`, which renders the images for the new state or,
-once sharing stopped, deletes them (Stored share images below).
-
-Form values (`"1"`, `"0"`, `"true"`, `"false"`, blank) are cast to booleans and stored with string
-keys; other keys are ignored. Publishing sets `share_token` to `SecureRandom.base58(24)` and
+`YearInReview::UpdateShare.new(recap, params).perform` publishes or stops sharing and returns whether it
+saved. `params["published"]` true (`"1"`, `"true"`) publishes, unless published already; false stops
+sharing; left out, nothing changes. Publishing sets `share_token` to `SecureRandom.base58(24)` and
 `published_at` to now; a recap that is already published keeps its token. Stopping clears both, so the
-old link stops working at once, and publishing again issues a new token.
+old link stops working at once, and publishing again issues a new token. When the token changed it
+enqueues `RefreshYearInReviewShareImages`, which renders the images for the new link or, once sharing
+stopped, deletes them (Stored share images below).
 
-`PATCH /year_in_review/:year/share` (choices and publishing) and `DELETE /year_in_review/:year/share`
-(stop sharing) go to `YearInReviewSharesController`. They change only the signed-in member's own recap
-of that year (a `share` parameter that is not a set of choices changes nothing), have the private
-page's release gate (404 before the release except for admins, 404
-without a recap), send logged-out visitors to the log-in page and redirect back to the share step.
+`PATCH /year_in_review/:year/share` (publishing) and `DELETE /year_in_review/:year/share` (stop sharing)
+go to `YearInReviewSharesController`. They change only the signed-in member's own recap of that year (a
+`share` parameter that is not a set of fields changes nothing), have the private page's release gate
+(404 before the release except for admins, 404 without a recap), send logged-out visitors to the log-in
+page and redirect back to the share step.
 
-The share step at the end of the private page has the two choices (the pen choice only when the member
-has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
-page), a Publish button, and a preview of the landscape image, the same `<img>` as on the share page
-(`year_in_review_share_card_image`, below), so it follows the choices as soon as they are saved, while
-the stored PNG is rendered again in the background. Once published it shows the link with a copy
+The share step is the private page: a preview of the landscape image, the same `<img>` as on the share
+page (`year_in_review_share_card_image`, below), what sharing shows, and a Share button. Once published
+it shows the link with a copy
 button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), a link to the
 page, the stored images (Downloading and sharing the images below), plain share links to X (`twitter.com/intent/tweet`), Bluesky
 (`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
@@ -947,17 +892,15 @@ preview tags are built from:
   include private inks anyway. An ink made private
   later can still be part of a colour family's share; that tells nothing about which ink it was, so the
   swatches, the only per-ink colour values, are what is checked.
-- pens are named only in `favourite_pen`, and only while `share_options["pen"]` is on; pen fields in
-  other cards (`favourites` `pen`, the top pairing's `pen`, a pen as the oldest item,
-  `pens_in_community`) are dropped even if stored. A pen deleted after the build keeps its stored name
-  until the member turns the pen off.
-- `name`: `User#public_name` ("Anonymous" without a name) only while `share_options["name"]` is on.
+- pens are named only in `favourite_pen`; pen fields in other cards (`favourites` `pen`, the top
+  pairing's `pen`, a pen as the oldest item, `pens_in_community`) are dropped even if stored. A pen
+  deleted after the build keeps its stored name until the recap is built again.
+- `name`: `User#public_name` ("Anonymous" without a name).
 
 ### Share page and images
 
 `GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
-the app answers, `fpc.ink` included) shows the landscape share image and none of the private page's
-cards, notes or tips (`year_in_review_share_card_image`). It is the stored PNG (with the avatar) while
+the app answers, `fpc.ink` included) shows the landscape share image (`year_in_review_share_card_image`). It is the stored PNG (with the avatar) while
 that PNG shows the current share card, and the SVG as a `data:` URI (without the avatar) otherwise:
 before the PNG is stored, and between a change and the PNG rendered for it. Each stored image keeps
 `preview`, the digest of its SVG without the avatar (`ShareImage#preview_digest`), and the page
@@ -1051,8 +994,7 @@ which the `UPDATE` checks.
 
 #### The avatar
 
-When the member shows their name and has one (`ShareCard#avatar?`: the name choice is on and the
-member is not Anonymous), `YearInReview::ShareAvatar` fetches their Gravatar on the server
+When the member has a public name (`ShareCard#avatar?`: the member is not Anonymous), `YearInReview::ShareAvatar` fetches their Gravatar on the server
 (`User#profile_image_url(size: ShareAvatar::SIZE)`, `d=identicon`, which `AccountsHelper#profile_image_url`
 uses too), waiting at most `OPEN_TIMEOUT` to connect and `READ_TIMEOUT` to read, and reading at most
 `MAX_BYTES`. It keeps only PNG or JPEG
@@ -1067,7 +1009,7 @@ route and `og:image` never have them.
 
 | Change | Where | What runs |
 | ------ | ----- | --------- |
-| Publishing, publishing again (a new token, so new files), changing the pen or name choice | `UpdateShare` | `RefreshYearInReviewShareImages` |
+| Publishing, publishing again (a new token, so new files) | `UpdateShare` | `RefreshYearInReviewShareImages` |
 | Stopping sharing | `UpdateShare` | `RefreshYearInReviewShareImages`, which deletes the files and clears `share_images` |
 | The member's name, email (the avatar), spam or bot flag, deletion request, or ranking choice changes | `User` `after_update_commit` | `RefreshYearInReviewShareImages` for each published recap of the member (one query) |
 | An expired deletion request is cleared (`update_all`, no callbacks) | `CleanUp` | `RefreshYearInReviewShareImages` for each published recap of those members |

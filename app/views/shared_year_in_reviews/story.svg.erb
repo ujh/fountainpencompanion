@@ -8,7 +8,7 @@
   swatches = year_in_review_share_swatches(@share, 32)
   avatar = @avatar if @share.avatar?
   tenure = year_in_review_share_tenure(@share)
-  first = tenure && @share.name ? 640 : 600
+  first = tenure ? 640 : 600
   top = first
   rows = [rankings.size, added.size].max
   top += rows * 52 + 10 if rows.positive?
@@ -33,11 +33,9 @@
     <circle cx="108" cy="496" r="37" fill="#e8e1d4"/>
     <image class="avatar" x="72" y="460" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
 <% end -%>
-<% if @share.name -%>
     <text x="<%= avatar ? 164 : 72 %>" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
-<% end -%>
 <% if tenure -%>
-    <text class="tenure" x="72" y="<%= @share.name ? 570 : 510 %>" font-size="32" fill="#6b5f4f"><%= tenure %></text>
+    <text class="tenure" x="72" y="570" font-size="32" fill="#6b5f4f"><%= tenure %></text>
 <% end -%>
 <% added.each_with_index do |line, index| -%>
     <text x="1008" y="<%= first + index * 52 %>" font-size="36" font-weight="600" text-anchor="end" fill="#8a4b08"><%= line %></text>

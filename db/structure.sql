@@ -1480,7 +1480,6 @@ CREATE TABLE public.year_in_reviews (
     profile character varying,
     data jsonb DEFAULT '{}'::jsonb NOT NULL,
     share_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    share_options jsonb DEFAULT '{"pen": true, "name": false}'::jsonb NOT NULL,
     share_token character varying,
     published_at timestamp(6) without time zone,
     generated_at timestamp(6) without time zone NOT NULL,

@@ -24,10 +24,6 @@ describe YearInReview::Tips do
 
   def stored(member = user) = chosen(member).map(&:as_json)
 
-  def relevant(member = user, tips = stored(member))
-    described_class.still_relevant(member.reload, tips)
-  end
-
   def inks(member, count, **attributes)
     rows =
       Array.new(count) do |index|
@@ -469,122 +465,6 @@ describe YearInReview::Tips do
       [user, other].each do |member|
         expect(everyone.fetch(member.id).map(&:as_json)).to eq(stored(member))
       end
-    end
-  end
-
-  describe ".still_relevant" do
-    it "keeps the stored tips while nothing changed" do
-      pen_and_ink
-
-      expect(relevant.tips.map(&:as_json)).to eq(stored)
-      expect(relevant).not_to be_empty_state
-    end
-
-    it "drops the tips whose feature the member used since and keeps one per lane first" do
-      anonymous = member
-      fill(anonymous, ink: catalogue_ink(anonymous), on: Date.new(2026, 5, 1))
-      inks(anonymous, 25)
-      tips = stored(anonymous)
-
-      use(CurrentlyInked.find_by!(user: anonymous), on: Date.new(2026, 12, 1))
-      anonymous.update!(name: "Moni")
-
-      result = relevant(anonymous, tips)
-      expect(result.tips.map(&:key)).to eq(
-        %w[clean_pen write_description love_reviews submit_review]
-      )
-      expect(result.shown.map(&:lane)).to eq(%w[collection community yours])
-      expect(result.more.map(&:key)).to eq(%w[submit_review])
-    end
-
-    it "drops the description tip once anybody described the ink" do
-      cluster = create(:macro_cluster, brand_cluster:)
-      catalogue_ink(user, cluster)
-      tips = stored
-
-      cluster.update!(description: "Written by someone else")
-
-      expect(relevant(user, tips).tips.map(&:key)).not_to include("write_description")
-    end
-
-    it "drops the description tip once the member described any ink" do
-      catalogue_ink(user)
-      tips = stored
-
-      edit_catalogue(user, create(:macro_cluster))
-
-      expect(relevant(user, tips).tips.map(&:key)).not_to include("write_description")
-    end
-
-    it "drops the review tip once the ink got a review that is not rejected" do
-      cluster = create(:macro_cluster, brand_cluster:)
-      catalogue_ink(user, cluster)
-      tips = stored
-
-      create(:ink_review, macro_cluster: cluster)
-
-      expect(relevant(user, tips).tips.map(&:key)).not_to include("submit_review")
-    end
-
-    it "drops the ink tips once their cluster is gone" do
-      cluster = create(:macro_cluster, brand_cluster:)
-      catalogue_ink(user, cluster)
-      tips = stored
-
-      cluster.destroy!
-
-      expect(relevant(user, tips).tips.map(&:key)).not_to include(
-        "write_description",
-        "submit_review",
-        "fix_ink_data"
-      )
-    end
-
-    it "checks up to six stored tips in one query" do
-      fill(user, ink: catalogue_ink(user), on: Date.new(2026, 5, 1))
-      inks(user, 25)
-      tips = stored
-      user.reload
-
-      expect(tips.size).to eq(6)
-      assert_queries_match(/SELECT/, count: 1) { described_class.still_relevant(user, tips) }
-    end
-
-    it "checks the profile, dashboard and columns without a query" do
-      current = user
-      tips =
-        %w[public_name dashboard hidden_columns csv_export].map do |key|
-          YearInReview::Tip.build(key).as_json
-        end
-
-      assert_queries_match(/SELECT/, count: 0) { described_class.still_relevant(current, tips) }
-    end
-
-    it "flags the empty state once every tip was used" do
-      old_ink(user)
-      user.update!(preferences: { "dashboard_widgets" => [] })
-      create(:ink_review_love, user:)
-      create(:error_report, user:)
-      tips = stored
-      expect(tips.map { |entry| entry["key"] }).to include("add_pens")
-
-      old_pen(user)
-
-      expect(relevant(user, tips)).to be_empty_state
-    end
-
-    it "flags the empty state when nothing was stored" do
-      expect(described_class.still_relevant(user, nil)).to be_empty_state
-      expect(described_class.still_relevant(user, [])).to be_empty_state
-    end
-
-    it "drops stored tips this version no longer knows" do
-      tips = [
-        { "key" => "retired_tip", "lane" => "yours", "values" => {}, "check" => "pens" },
-        { "key" => "dashboard", "lane" => "yours", "values" => {}, "check" => "retired_check" }
-      ]
-
-      expect(described_class.still_relevant(user, tips)).to be_empty_state
     end
   end
 

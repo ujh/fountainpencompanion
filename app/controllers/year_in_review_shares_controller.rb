@@ -6,9 +6,7 @@ class YearInReviewSharesController < ApplicationController
 
   def update
     if YearInReview::UpdateShare.new(@recap, share_params).perform
-      flash[:notice] = (
-        @recap.share_token ? "Your share card is saved." : "Your choices are saved."
-      )
+      flash[:notice] = "Your year is shared." if @recap.share_token
     else
       flash[:alert] = "Your share card could not be saved. Please try again."
     end
@@ -31,6 +29,6 @@ class YearInReviewSharesController < ApplicationController
     share = params.fetch(:share, {})
     return {} unless share.is_a?(ActionController::Parameters)
 
-    share.permit(*YearInReview::UpdateShare::OPTIONS, :published)
+    share.permit(:published)
   end
 end

@@ -1,5 +1,4 @@
 class YearInReview::UpdateShare
-  OPTIONS = %w[pen name].freeze
   TOKEN_LENGTH = 24
 
   def initialize(recap, params)
@@ -8,23 +7,16 @@ class YearInReview::UpdateShare
   end
 
   def perform
-    recap.share_options = recap.share_options.to_h.merge(option_changes)
     change_publishing if params.key?("published")
     return false unless recap.save
 
-    if recap.saved_change_to_share_token? || recap.saved_change_to_share_options?
-      refresh_share_images
-    end
+    RefreshYearInReviewShareImages.perform_async(recap.id) if recap.saved_change_to_share_token?
     true
   end
 
   private
 
   attr_accessor :recap, :params
-
-  def option_changes
-    OPTIONS.filter_map { |key| [key, boolean(params[key])] if params.key?(key) }.to_h
-  end
 
   def change_publishing
     if boolean(params["published"])
@@ -36,14 +28,6 @@ class YearInReview::UpdateShare
       recap.share_token = nil
       recap.published_at = nil
     end
-  end
-
-  def refresh_share_images
-    unless recap.share_token || recap.saved_change_to_share_token? || recap.share_images.present?
-      return
-    end
-
-    RefreshYearInReviewShareImages.perform_async(recap.id)
   end
 
   def boolean(value)

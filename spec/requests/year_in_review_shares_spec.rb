@@ -11,6 +11,8 @@ describe "Year in Review sharing" do
   let(:user) { create(:user, name: "Ink Fan") }
   let(:ink) { create(:collected_ink, user:, brand_name: "Diamine", ink_name: "Shared Blue") }
 
+  before { stub_gravatar }
+
   def share_sections
     {
       "your_year" => [
@@ -83,41 +85,21 @@ describe "Year in Review sharing" do
     svg.xpath("//text()").map(&:text).join(" ").squish
   end
 
-  describe "publishing and options" do
+  describe "publishing" do
     it "publishes the member's recap and sends them back to the share step" do
       recap = recap_for
       sign_in(user)
 
-      patch "/year_in_review/2025/share", params: { share: { published: "1", pen: "1", name: "0" } }
+      patch "/year_in_review/2025/share", params: { share: { published: "1" } }
 
       expect(response).to redirect_to("/year_in_review/2025#year-in-review-share")
       expect(recap.reload.share_token).to be_present
       expect(recap.published_at).to be_present
       follow_redirect!
-      expect(document.at_css("main").text.squish).to include("Your share card is saved.")
+      expect(document.at_css("main").text.squish).to include("Your year is shared.")
       expect(document.at_css("#year-in-review-share-url")["value"]).to eq(
         "http://www.example.com/y/#{recap.share_token}"
       )
-    end
-
-    it "saves the options from the form, cast to booleans" do
-      recap = recap_for
-      sign_in(user)
-
-      patch "/year_in_review/2025/share", params: { share: { pen: "0", name: "1" } }
-
-      expect(recap.reload.share_options).to eq("pen" => false, "name" => true)
-      expect(recap.share_token).to be_nil
-    end
-
-    it "keeps the link when the options change while published" do
-      recap = published_recap
-      token = recap.reload.share_token
-      sign_in(user)
-
-      patch "/year_in_review/2025/share", params: { share: { pen: "0", name: "0" } }
-
-      expect(recap.reload.share_token).to eq(token)
     end
 
     it "stops sharing, so the old link no longer works" do
@@ -160,28 +142,25 @@ describe "Year in Review sharing" do
       patch "/year_in_review/2025/share",
             params: {
               share: {
-                published: "1",
-                name: "1"
+                published: "1"
               },
               user_id: user.id,
               id: recap.id
             }
 
       expect(recap.reload.share_token).to be_nil
-      expect(recap.share_options).to eq("pen" => true, "name" => false)
       expect(other_recap.reload.share_token).to be_present
     end
 
-    it "ignores a share parameter that is not a set of choices" do
-      recap = recap_for(share_options: { "pen" => false, "name" => true })
+    it "ignores a share parameter that is not a set of fields" do
+      recap = recap_for
       sign_in(user)
 
       ["1", %w[published]].each do |share|
         patch "/year_in_review/2025/share", params: { share: }
 
         expect(response).to redirect_to("/year_in_review/2025#year-in-review-share")
-        expect(recap.reload.share_options).to eq("pen" => false, "name" => true)
-        expect(recap.share_token).to be_nil
+        expect(recap.reload.share_token).to be_nil
       end
     end
 
@@ -241,27 +220,28 @@ describe "Year in Review sharing" do
   describe "share step on the private page" do
     before { sign_in(user) }
 
-    it "offers to publish with the pen on and the name off, and previews the card" do
+    it "offers to share and previews the image with the member's name and favourite pen" do
       recap_for
 
       get "/year_in_review/2025"
 
       step = document.at_css("[data-section='share']")
-      expect(step.at_css("input[type=checkbox][name='share[pen]']")["checked"]).to eq("checked")
-      expect(step.at_css("input[type=checkbox][name='share[name]']")["checked"]).to be_nil
-      expect(step.text.squish).to include("Show my favourite pen (Lamy Safari)")
-      expect(step.text.squish).to include("Show my name (Ink Fan)")
-      expect(step.at_css("button[name='share[published]'][value='1']").text).to eq("Publish")
+      expect(step.at_css("button[name='share[published]'][value='1']").text).to eq("Share")
+      expect(step.css("input[type=checkbox]")).to be_empty
       expect(step.at_css("[data-share='published']")).to be_nil
       preview = share_card_svg_text(step.at_css("[data-share='preview']").to_html)
-      expect(preview).to include("Diamine Shared Blue", "Lamy Safari", "Top 10% for fills")
-      expect(preview).not_to include("Ink Fan")
+      expect(preview).to include(
+        "by Ink Fan",
+        "Diamine Shared Blue",
+        "Lamy Safari",
+        "Top 10% for fills"
+      )
     end
 
     it "previews the stored image with the avatar while it shows the current choices" do
       stub_spaces
       stub_gravatar
-      recap = store_images(published_recap(share_options: { "pen" => true, "name" => true }))
+      recap = store_images(published_recap)
 
       get "/year_in_review/2025"
 
@@ -272,45 +252,15 @@ describe "Year in Review sharing" do
       )
     end
 
-    it "previews the card as chosen until the image is stored again" do
+    it "previews the card as it is now until the image is stored again" do
       stub_spaces
-      recap = store_images(published_recap)
-      recap.update!(share_options: { "pen" => false, "name" => false })
+      store_images(published_recap)
+      user.update!(name: "Ink Friend")
 
       get "/year_in_review/2025"
 
       expect(share_card_image(response.body)["src"]).to start_with("data:image/svg+xml;base64,")
-      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
-    end
-
-    it "previews the name and leaves out the pen as chosen" do
-      recap_for(share_options: { "pen" => false, "name" => true })
-
-      get "/year_in_review/2025"
-
-      preview = share_card_svg_text(response.body)
-      expect(preview).to include("by Ink Fan")
-      expect(preview).not_to include("Lamy Safari")
-    end
-
-    it "explains that members without a name show up as Anonymous" do
-      user.update!(name: "")
-      recap_for
-
-      get "/year_in_review/2025"
-
-      text = document.at_css("[data-section='share']").text.squish
-      expect(text).to include("Show my name (Anonymous)")
-      expect(text).to include("you show up as Anonymous")
-      expect(document.at_css("[data-section='share'] .form-text a")["href"]).to eq("/account")
-    end
-
-    it "has no pen toggle without a favourite pen" do
-      recap_for(share_data: share_data(favourite_pen: nil))
-
-      get "/year_in_review/2025"
-
-      expect(document.at_css("input[name='share[pen]']")).to be_nil
+      expect(share_card_svg_text(response.body)).to include("by Ink Friend")
     end
 
     it "shows the link, share links and a stop button once published" do
@@ -437,13 +387,11 @@ describe "Year in Review sharing" do
       Sidekiq::Worker.clear_all
       jobs = -> { RefreshYearInReviewShareImages.jobs.map { _1["args"] }.uniq }
 
-      user.update!(name: "Hidden Name")
-      patch "/year_in_review/2025/share", params: { share: { name: "1" } }
-      patch "/year_in_review/2025/share", params: { share: { pen: "0" } }
+      user.update!(name: "New Name")
       put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
       ink.update!(private: true)
 
-      expect(RefreshYearInReviewShareImages.jobs.size).to eq(5)
+      expect(RefreshYearInReviewShareImages.jobs.size).to eq(3)
       expect(jobs.call).to eq([[recap.id]])
     end
   end
@@ -467,18 +415,18 @@ describe "Year in Review sharing" do
       expect(page_text).not_to include("Only you can see this page", "Features to try")
     end
 
-    it "shows the stored image once it is ready, and the card until it shows the current choices" do
+    it "shows the stored image once it is ready, and the card until it shows the current state" do
       stub_spaces
       stub_gravatar
-      recap = store_images(published_recap(share_options: { "pen" => true, "name" => true }))
+      recap = store_images(published_recap)
 
       get "/y/#{recap.share_token}"
       expect(share_card_image(response.body)["src"]).to eq(recap.share_image("landscape")["url"])
 
-      recap.update!(share_options: { "pen" => false, "name" => true })
+      user.update!(name: "Ink Friend")
       get "/y/#{recap.share_token}"
       expect(share_card_image(response.body)["src"]).to start_with("data:image/svg+xml;base64,")
-      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
+      expect(share_card_svg_text(response.body)).to include("by Ink Friend")
     end
 
     describe "heading" do
@@ -505,7 +453,7 @@ describe "Year in Review sharing" do
 
       get "/y/#{recap.share_token}"
 
-      expect(meta("og:title")).to eq("2025 in ink on Fountain Pen Companion")
+      expect(meta("og:title")).to eq("2025 in ink, shared by Ink Fan")
       expect(meta("og:description")).to eq(
         "2025 in ink on Fountain Pen Companion: 123 days with ink, 45 fills and 6 different inks."
       )
@@ -514,47 +462,31 @@ describe "Year in Review sharing" do
       expect(meta("twitter:card")).to eq("summary_large_image")
     end
 
-    it "names the member only when they chose to" do
-      hidden = published_recap.reload
+    it "names the member on the image" do
+      recap = published_recap.reload
 
-      get "/y/#{hidden.share_token}"
-      expect(response.body).not_to include("Ink Fan")
-      expect(share_card_svg_text(response.body)).not_to include("Ink Fan")
-      get "/y/#{hidden.share_token}.svg"
-      expect(response.body).not_to include("Ink Fan")
-
-      hidden.update!(share_options: { "pen" => true, "name" => true })
-      get "/y/#{hidden.share_token}"
+      get "/y/#{recap.share_token}"
       expect(share_card_svg_text(response.body)).to include("by Ink Fan")
-      expect(meta("og:title")).to eq("2025 in ink, shared by Ink Fan")
-      get "/y/#{hidden.share_token}.svg"
+      get "/y/#{recap.share_token}.svg"
       expect(svg_text).to include("by Ink Fan")
     end
 
-    it "shows Anonymous for a member without a name who chose to show it" do
+    it "shows Anonymous for a member without a name" do
       user.update!(name: nil)
-      recap = published_recap(share_options: { "pen" => true, "name" => true }).reload
+      recap = published_recap.reload
 
       get "/y/#{recap.share_token}"
 
       expect(share_card_svg_text(response.body)).to include("by Anonymous")
     end
 
-    it "shows the favourite pen only when the member keeps it on" do
+    it "shows the favourite pen" do
       recap = published_recap.reload
 
       get "/y/#{recap.share_token}"
       expect(share_card_svg_text(response.body)).to include("Lamy Safari")
       get "/y/#{recap.share_token}.svg"
       expect(svg_text).to include("Lamy Safari")
-
-      recap.update!(share_options: { "pen" => false, "name" => false })
-      get "/y/#{recap.share_token}"
-      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
-      get "/y/#{recap.share_token}.svg", params: { size: "story" }
-      expect(response.body).not_to include("Lamy Safari")
-      get "/y/#{recap.share_token}.svg"
-      expect(response.body).not_to include("Lamy Safari")
     end
 
     describe "not found" do
@@ -801,7 +733,7 @@ describe "Year in Review sharing" do
     it "never puts the member's Gravatar address or email hash into the share page" do
       gravatar = stub_gravatar
       user.update!(email: "ink.fan@example.com")
-      recap = published_recap(share_options: { "pen" => true, "name" => true }).reload
+      recap = published_recap.reload
       store_images(recap)
 
       get "/y/#{recap.share_token}"
@@ -813,7 +745,7 @@ describe "Year in Review sharing" do
 
     it "never puts the member's avatar into the SVG route, only into the stored PNGs" do
       gravatar = stub_gravatar
-      recap = published_recap(share_options: { "pen" => true, "name" => true }).reload
+      recap = published_recap.reload
       store_images(recap)
 
       [{}, { size: "story" }].each do |params|
@@ -827,14 +759,6 @@ describe "Year in Review sharing" do
         )
       end
       expect(gravatar).to have_been_requested.once
-    end
-
-    it "fetches no Gravatar while the member keeps their name off" do
-      gravatar = stub_gravatar
-      recap = published_recap.reload
-      store_images(recap)
-
-      expect(gravatar).not_to have_been_requested
     end
 
     it "replaces the images once an ink they show is made private, and deletes the old ones" do
@@ -994,7 +918,6 @@ describe "Year in Review sharing" do
       get "/y/#{@token}.svg", params: { size: "story" }
       story = svg_text
       {
-        private_page: private_page.css("[data-section='rankings'] [data-card='ranking']").size,
         preview:
           (
             if share_card_svg_text(private_page.at_css("[data-share='preview']").to_html).include?(
@@ -1023,25 +946,13 @@ describe "Year in Review sharing" do
         ).reload
       @token = recap.share_token
       sign_in(user)
-      expect(rankings_shown).to eq(
-        private_page: 1,
-        preview: 1,
-        share_page: 1,
-        landscape: true,
-        story: true
-      )
+      expect(rankings_shown).to eq(preview: 1, share_page: 1, landscape: true, story: true)
 
       put "/account", params: { user: { preferences: { year_in_review_rankings: "0" } } }
 
       expect(response).to redirect_to("/account")
       expect(user.reload.preferences).to eq("year_in_review_rankings" => false)
-      expect(rankings_shown).to eq(
-        private_page: 0,
-        preview: 0,
-        share_page: 0,
-        landscape: false,
-        story: false
-      )
+      expect(rankings_shown).to eq(preview: 0, share_page: 0, landscape: false, story: false)
       get "/y/#{@token}"
       expect(share_card_svg_text(response.body)).to include("Diamine Shared Blue")
       expect(share_card_svg_text(response.body)).not_to include("Top 10%")
@@ -1051,13 +962,7 @@ describe "Year in Review sharing" do
       put "/account", params: { user: { preferences: { year_in_review_rankings: "1" } } }
 
       expect(user.reload.preferences).to eq("year_in_review_rankings" => true)
-      expect(rankings_shown).to eq(
-        private_page: 1,
-        preview: 1,
-        share_page: 1,
-        landscape: true,
-        story: true
-      )
+      expect(rankings_shown).to eq(preview: 1, share_page: 1, landscape: true, story: true)
     end
 
     it "keeps the opted out member's recap and the cohort's rankings as they were" do

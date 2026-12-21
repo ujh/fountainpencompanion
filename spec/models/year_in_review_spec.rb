@@ -63,12 +63,11 @@ describe YearInReview do
     expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
-  it "defaults to empty data, the pen shown and the name hidden on the share card" do
+  it "defaults to empty data, unshared" do
     year_in_review = create(:year_in_review).reload
 
     expect(year_in_review.data).to eq({})
     expect(year_in_review.share_data).to eq({})
-    expect(year_in_review.share_options).to eq("pen" => true, "name" => false)
     expect(year_in_review.share_token).to be_nil
     expect(year_in_review.published_at).to be_nil
   end

@@ -31,7 +31,6 @@ class Admins::YearInReviewsController < Admins::BaseController
     @recap =
       @member.year_in_reviews.find_by(cohort: @cohort) ||
         YearInReview::Build.new(user: @member, cohort: @cohort).preview
-    @tips = YearInReview::Tips.still_relevant(@member, @recap.data["discover"]) if @recap
     render layout: "application"
   end
 end

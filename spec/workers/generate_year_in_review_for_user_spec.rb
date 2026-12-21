@@ -25,35 +25,20 @@ describe GenerateYearInReviewForUser do
       year: 2026,
       profile: "P5",
       share_token: nil,
-      published_at: nil,
-      share_options: {
-        "pen" => true,
-        "name" => false
-      }
+      published_at: nil
     )
   end
 
-  it "builds the recap once when the job runs twice and keeps the share settings" do
+  it "builds the recap once when the job runs twice and keeps it shared" do
     add_ink(user)
     generate
-    YearInReview.sole.update!(
-      share_token: "token",
-      published_at: Time.utc(2026, 11, 14),
-      share_options: {
-        "pen" => false,
-        "name" => true
-      }
-    )
+    YearInReview.sole.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
 
     generate
 
     expect(YearInReview.sole).to have_attributes(
       share_token: "token",
-      published_at: Time.utc(2026, 11, 14),
-      share_options: {
-        "pen" => false,
-        "name" => true
-      }
+      published_at: Time.utc(2026, 11, 14)
     )
   end
 

@@ -9,6 +9,7 @@ describe YearInReview::StoreShareImages do
   let(:user) { create(:user, name: "Ink Fan", email: "ink.fan@example.com") }
   let(:ink) { create(:collected_ink, user:, brand_name: "Diamine", ink_name: "Shared Blue") }
   let!(:objects) { stub_spaces }
+  let!(:gravatar) { stub_gravatar }
 
   def share_data
     {
@@ -28,13 +29,12 @@ describe YearInReview::StoreShareImages do
     }
   end
 
-  def published_recap(share_options: { "pen" => true, "name" => false })
+  def published_recap
     create(
       :year_in_review,
       user:,
       cohort:,
       share_data:,
-      share_options:,
       share_token: "Tok3n",
       published_at: Time.current
     )
@@ -102,18 +102,18 @@ describe YearInReview::StoreShareImages do
       )
     end
 
-    it "renders the share card through ShareCard, with the member's choices" do
+    it "renders the share card through ShareCard, with the member's name and favourite pen" do
       captured = svgs
       store(published_recap)
 
       expect(captured.size).to eq(2)
-      expect(captured).to all(include("Diamine Shared Blue", "#1a2b3c", "Lamy Safari"))
-      expect(captured).to all(exclude("Ink Fan"))
+      expect(captured).to all(
+        include("Diamine Shared Blue", "#1a2b3c", "Lamy Safari", "by Ink Fan")
+      )
     end
 
     it "stores the digest of each image without the avatar, so the pages can tell it is current" do
-      stub_gravatar
-      recap = published_recap(share_options: { "pen" => true, "name" => true })
+      recap = published_recap
       store(recap)
 
       share = YearInReview::ShareCard.new(recap.reload)
@@ -166,21 +166,11 @@ describe YearInReview::StoreShareImages do
   end
 
   describe "the member's name and avatar" do
-    it "fetches no avatar and shows no name while the name is off" do
-      gravatar = stub_gravatar
-      captured = svgs
-
-      store(published_recap)
-
-      expect(gravatar).not_to have_been_requested
-      expect(captured).to all(exclude("Ink Fan", %(class="avatar"), "gravatar"))
-    end
-
     it "embeds the Gravatar next to the name as a data URI, never its address" do
       gravatar = stub_gravatar(body: SpacesHelpers::PNG_SIGNATURE + "avatar bytes")
       captured = svgs
 
-      store(published_recap(share_options: { "pen" => true, "name" => true }))
+      store(published_recap)
 
       expect(gravatar).to have_been_requested.once
       data_uri =
@@ -193,7 +183,7 @@ describe YearInReview::StoreShareImages do
     it "draws the name without an avatar when the Gravatar cannot be fetched" do
       stub_request(:get, /gravatar\.com/).to_timeout
       captured = svgs
-      recap = published_recap(share_options: { "pen" => true, "name" => true })
+      recap = published_recap
 
       expect(store(recap)).to be(true)
 
@@ -204,37 +194,35 @@ describe YearInReview::StoreShareImages do
 
     it "fetches no avatar for a member without a name, who shows up as Anonymous" do
       user.update!(name: "")
-      gravatar = stub_gravatar
       captured = svgs
 
-      store(published_recap(share_options: { "pen" => true, "name" => true }))
+      store(published_recap)
 
       expect(gravatar).not_to have_been_requested
       expect(captured).to all(include("by Anonymous"))
       expect(captured).to all(exclude(%(class="avatar")))
     end
 
-    it "renders new images once the name is turned off" do
-      stub_gravatar
-      recap = published_recap(share_options: { "pen" => true, "name" => true })
+    it "renders new images once the name changes" do
+      recap = published_recap
       store(recap)
       old_keys = stored_keys(recap)
-      recap.update!(share_options: { "pen" => true, "name" => false })
+      user.update!(name: "Ink Friend")
       captured = svgs
 
-      store(recap)
+      store(YearInReview.find(recap.id))
 
-      expect(captured).to all(exclude("Ink Fan", %(class="avatar")))
+      expect(captured).to all(include("by Ink Friend"))
       expect(deleted_keys).to match_array(old_keys)
     end
 
-    it "keeps the images it stores when a choice comes back while the old files are being deleted" do
-      stub_gravatar
-      recap = published_recap(share_options: { "pen" => true, "name" => true })
+    it "keeps the images it stores when a name comes back while the old files are being deleted" do
+      recap = published_recap
       store(recap)
-      recap.update!(share_options: { "pen" => true, "name" => false })
-      store(recap)
-      recap.update!(share_options: { "pen" => true, "name" => true })
+      user.update!(name: "Ink Friend")
+      store(recap = YearInReview.find(recap.id))
+      user.update!(name: "Ink Fan")
+      recap = YearInReview.find(recap.id)
       allow(SpacesUpload).to receive(:new).and_wrap_original do |original, **args|
         upload = original.call(**args)
         allow(upload).to receive(:perform).and_wrap_original do |perform|
@@ -358,19 +346,18 @@ describe YearInReview::StoreShareImages do
     end
 
     it "does not store what an older state showed over what a newer run found unchanged" do
-      stub_gravatar
       recap = published_recap
       store(recap)
-      hidden = recap.share_images.except("run")
-      recap.update!(share_options: { "pen" => true, "name" => true })
-      older = described_class.new(YearInReview.find(recap.id))
-      recap.update!(share_options: { "pen" => true, "name" => false })
-      newer = described_class.new(YearInReview.find(recap.id))
+      current = recap.share_images.except("run")
+      user.update!(name: "Ink Friend")
+      older = described_class.new(YearInReview.includes(:user).find(recap.id))
+      user.update!(name: "Ink Fan")
+      newer = described_class.new(YearInReview.includes(:user).find(recap.id))
 
       expect(newer.perform).to be(true)
       expect(older.perform).to be(false)
 
-      expect(recap.reload.share_images.except("run")).to eq(hidden)
+      expect(recap.reload.share_images.except("run")).to eq(current)
       DeleteSpacesObjects.drain
       expect(objects.keys).to match_array(stored_keys(recap))
     end

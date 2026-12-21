@@ -57,10 +57,8 @@ describe YearInReview::Tip do
     )
   end
 
-  it "stores key, lane, values and check with string keys and reads them back" do
-    stored = JSON.parse(sample("tags").to_json)
-
-    expect(stored).to eq(
+  it "stores key, lane, values and check with string keys" do
+    expect(JSON.parse(sample("tags").to_json)).to eq(
       "key" => "tags",
       "lane" => "collection",
       "values" => {
@@ -68,10 +66,5 @@ describe YearInReview::Tip do
       },
       "check" => "tags"
     )
-    expect(described_class.from_stored(stored).as_json).to eq(stored)
-  end
-
-  it "reads no tip from a key it does not know" do
-    expect(described_class.from_stored("key" => "retired", "values" => {})).to be_nil
   end
 end

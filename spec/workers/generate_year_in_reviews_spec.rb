@@ -154,14 +154,7 @@ describe GenerateYearInReviews do
       cohort = YearInReviewCohort.find_by!(year: 2026)
       cohort.update!(released_at: Time.utc(2026, 11, 14))
       recap = YearInReview.find_by!(user:)
-      recap.update!(
-        share_token: "token",
-        published_at: Time.utc(2026, 11, 14),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        }
-      )
+      recap.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
       add_pen(user, at: Time.utc(2026, 11, 20))
 
       Sidekiq::Testing.inline! { generate(at: Time.utc(2026, 12, 1, 12)) }
@@ -175,11 +168,7 @@ describe GenerateYearInReviews do
         id: recap.id,
         cohort:,
         share_token: "token",
-        published_at: Time.utc(2026, 11, 14),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        }
+        published_at: Time.utc(2026, 11, 14)
       )
       cards = YearInReview.sole.data["sections"].values.flatten
       expect(cards.find { |card| card["type"] == "added" }["values"]).to include("pens" => 1)
