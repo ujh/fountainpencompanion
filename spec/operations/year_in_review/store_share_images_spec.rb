@@ -64,7 +64,7 @@ describe YearInReview::StoreShareImages do
   before { require "vips" }
 
   describe "a published recap" do
-    it "uploads both sizes as PNGs named by token, size and digest and stores their URLs" do
+    it "uploads both sizes as PNGs named by token, size, digest and run and stores their URLs" do
       recap = published_recap
 
       expect(store(recap)).to be(true)
@@ -72,9 +72,11 @@ describe YearInReview::StoreShareImages do
       landscape = recap.share_images["landscape"]
       story = recap.share_images["story"]
       expect(landscape["key"]).to match(
-        %r{\Ayear-in-review/2025/share/Tok3n-landscape-\h{16}\.png\z}
+        %r{\Ayear-in-review/2025/share/Tok3n-landscape-\h{16}-\h{16}\.png\z}
       )
-      expect(story["key"]).to match(%r{\Ayear-in-review/2025/share/Tok3n-story-\h{16}\.png\z})
+      expect(story["key"]).to match(
+        %r{\Ayear-in-review/2025/share/Tok3n-story-\h{16}-\h{16}\.png\z}
+      )
       expect(landscape["url"]).to eq(
         "https://fpc.nyc3.cdn.digitaloceanspaces.com/#{landscape["key"]}"
       )
@@ -206,6 +208,27 @@ describe YearInReview::StoreShareImages do
       expect(captured).to all(exclude("Ink Fan", "<image"))
       expect(deleted_keys).to match_array(old_keys)
     end
+
+    it "keeps the images it stores when a choice comes back while the old files are being deleted" do
+      stub_gravatar
+      recap = published_recap(share_options: { "pen" => true, "name" => true })
+      store(recap)
+      recap.update!(share_options: { "pen" => true, "name" => false })
+      store(recap)
+      recap.update!(share_options: { "pen" => true, "name" => true })
+      allow(SpacesUpload).to receive(:new).and_wrap_original do |original, **args|
+        upload = original.call(**args)
+        allow(upload).to receive(:perform).and_wrap_original do |perform|
+          perform.call.tap { DeleteSpacesObjects.drain }
+        end
+        upload
+      end
+
+      store(recap)
+
+      DeleteSpacesObjects.drain
+      expect(objects.keys).to match_array(stored_keys(recap))
+    end
   end
 
   describe "a recap that is not shared" do
@@ -300,7 +323,7 @@ describe YearInReview::StoreShareImages do
       expect(objects).to be_empty
     end
 
-    it "does not delete images another run stored under the same names" do
+    it "deletes only its own uploads, never the images another run stored for the same state" do
       recap = published_recap
       other = YearInReview.find(recap.id)
       operation = described_class.new(recap)
@@ -308,8 +331,10 @@ describe YearInReview::StoreShareImages do
 
       expect(operation.perform).to be(false)
 
-      expect(DeleteSpacesObjects.jobs).to be_empty
-      expect(recap.reload.share_images.keys).to contain_exactly("landscape", "story", "run")
+      expect(deleted_keys.size).to eq(2)
+      expect(deleted_keys).to exclude(*stored_keys(recap.reload))
+      DeleteSpacesObjects.drain
+      expect(objects.keys).to match_array(stored_keys(recap))
     end
   end
 end

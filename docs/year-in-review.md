@@ -767,7 +767,7 @@ production defaults like on CI.
 The community card's key is `year-in-review/<year>/community-<digest>.png`, the digest being the first
 16 hex characters of the PNG's SHA-256, so a different image gets a different name and the long cache
 never shows an old one. Share card images are stored under
-`year-in-review/<year>/share/<share token>-<size>-<digest>.png` (Stored share images below).
+`year-in-review/<year>/share/<share token>-<size>-<digest>-<run>.png` (Stored share images below).
 
 The specs stub the bucket with `SpacesHelpers#stub_spaces` (`spec/support/spaces_upload.rb`): an
 in-memory bucket behind a stubbed `Aws::S3::Client` that `SpacesUpload.default_client` returns, which
@@ -979,9 +979,10 @@ duplicate jobs are harmless:
   `YearInReview::ShareImage`: the share SVG templates through `ApplicationController.render`, from
   `YearInReview::ShareCard`, so every rule of What a share card shows applies, then libvips turns each
   SVG into a PNG (`png` requires `vips` itself, like the community card). The key is
-  `year-in-review/<year>/share/<share token>-<size>-<digest>.png`, the digest being the first 16 hex
-  characters of the SHA-256 of the SVG. A size whose key equals the stored one is neither rasterised
-  nor uploaded again; the others are uploaded with `SpacesUpload`.
+  `year-in-review/<year>/share/<share token>-<size>-<digest>-<run>.png`, the digest being the first 16
+  hex characters of the SHA-256 of the SVG and the run a random value new for every run. A size whose
+  stored key has the same token and digest is neither rasterised nor uploaded again; the others are
+  uploaded with `SpacesUpload`.
 - For any other recap (sharing stopped, owner marked as spam or a bot, deletion requested), the result
   is no images.
 
@@ -992,13 +993,14 @@ writes the row even when the images are unchanged: a run that read an older stat
 still public) and finishes after a newer run then no longer matches, instead of storing what the member
 has since hidden. If the `UPDATE` applies, it enqueues `DeleteSpacesObjects` for the stored files that
 are no longer used, so the old files are deleted only after the new ones are stored. If the recap
-changed meanwhile, it leaves what is stored, deletes the files it uploaded that are not stored now,
-and the job enqueues itself again to render from the newer state. A recap that is not shared and has
+changed meanwhile, it leaves what is stored, deletes the files it uploaded, and the job enqueues
+itself again to render from the newer state. A recap that is not shared and has
 nothing stored is left alone.
 
-Keys depend only on the token and the content, so turning a choice off and on again reuses a name
-whose file a pending `DeleteSpacesObjects` job is about to delete. That job therefore skips the keys
-that some recap's `share_images` holds again (`YearInReview.stored_share_image_keys_among`, one query).
+As every run uploads under names of its own, no two runs upload the same file: a pending
+`DeleteSpacesObjects` job, or a run that deletes its own uploads after its `UPDATE` did not apply, never
+removes a file that another run stores. A run keeps a stored file only while the row still holds it,
+which the `UPDATE` checks.
 
 #### The avatar
 

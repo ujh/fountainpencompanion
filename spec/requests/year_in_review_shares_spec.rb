@@ -850,7 +850,7 @@ describe "Year in Review sharing" do
         "https://fpc.nyc3.cdn.digitaloceanspaces.com/#{recap.share_images["landscape"]["key"]}"
       )
       expect(meta("og:image")).to match(
-        %r{/year-in-review/2025/share/#{recap.share_token}-landscape-\h{16}\.png\z}
+        %r{/year-in-review/2025/share/#{recap.share_token}-landscape-\h{16}-\h{16}\.png\z}
       )
       expect(meta("og:image:width")).to eq("1200")
       expect(meta("og:image:height")).to eq("630")

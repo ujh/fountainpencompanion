@@ -52,7 +52,11 @@ class YearInReview::ShareImage
     Digest::SHA256.hexdigest(svg).first(16)
   end
 
-  def key
-    "#{FOLDER}/#{share.year}/share/#{share.recap.share_token}-#{size}-#{digest}.png"
+  def key(run)
+    "#{key_prefix}#{run}.png"
+  end
+
+  def key_prefix
+    "#{FOLDER}/#{share.year}/share/#{share.recap.share_token}-#{size}-#{digest}-"
   end
 end

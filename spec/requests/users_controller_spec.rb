@@ -118,6 +118,15 @@ describe UsersController do
       expect(table.key?("data-logged-in")).to be(true)
     end
 
+    it "previews the profile with the member's Gravatar at 500 pixels" do
+      user = create(:user, name: "the name", email: "Ink.Fan@Example.com")
+      get "/users/#{user.id}"
+      image = Nokogiri.HTML(response.body).at_css("meta[property='og:image']")["content"]
+      expect(image).to eq(
+        "https://www.gravatar.com/avatar/#{Digest::MD5.hexdigest("ink.fan@example.com")}.jpg?s=500&d=identicon"
+      )
+    end
+
     it "works for users without a user name" do
       user = create(:user, name: "")
       get "/users/#{user.id}"

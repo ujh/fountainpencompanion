@@ -1,4 +1,5 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe User do
   include SlowMarkdownHelpers
@@ -97,6 +98,9 @@ describe User do
   end
 
   describe "Year in Review share images" do
+    include RSpec::Rails::MinitestAssertionAdapter
+    include ActiveRecord::Assertions::QueryAssertions
+
     let(:user) { create(:user, name: "Ink Fan") }
     let!(:published) { create(:year_in_review, user:, share_token: "Tok3n") }
 
@@ -107,6 +111,18 @@ describe User do
 
     def refreshed
       RefreshYearInReviewShareImages.jobs.map { |job| job["args"] }
+    end
+
+    it "finds the member's published recaps with one query" do
+      create(
+        :year_in_review,
+        user:,
+        share_token: "S3cond",
+        cohort: create(:year_in_review_cohort, year: 2024)
+      )
+
+      assert_queries_match(/year_in_reviews/, count: 1) { user.update!(name: "Ink Friend") }
+      expect(refreshed.size).to eq(2)
     end
 
     {

@@ -51,11 +51,11 @@ describe YearInReview::ShareImage do
     end
   end
 
-  it "names the file by year, token, size and a digest of what it shows" do
+  it "names the file by year, token, size, a digest of what it shows and the run that stores it" do
     image = described_class.new(share, size: "story")
 
-    expect(image.key).to eq(
-      "year-in-review/#{recap.year}/share/Tok3n-story-#{Digest::SHA256.hexdigest(image.svg).first(16)}.png"
+    expect(image.key("r1")).to eq(
+      "year-in-review/#{recap.year}/share/Tok3n-story-#{Digest::SHA256.hexdigest(image.svg).first(16)}-r1.png"
     )
     expect(described_class.new(share, size: "story", avatar:).digest).not_to eq(image.digest)
   end

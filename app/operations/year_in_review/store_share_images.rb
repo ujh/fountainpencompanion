@@ -1,24 +1,23 @@
 class YearInReview::StoreShareImages
   RUN = "run".freeze
 
-  attr_accessor :recap, :stored
+  attr_accessor :recap, :stored, :run
 
   def initialize(recap)
     self.recap = recap
     self.stored = recap.share_images.to_h
+    self.run = SecureRandom.hex(8)
   end
 
   def perform
     images = recap.publicly_shared? ? render : {}
     return true if images.empty? && stored.empty?
 
-    images[RUN] = SecureRandom.hex(8) if images.any?
     if replace(images)
       delete(keys(stored) - keys(images))
       true
     else
-      current = YearInReview.where(id: recap.id).pick(:share_images)
-      delete(keys(images) - keys(stored) - keys(current))
+      delete(keys(images) - keys(stored))
       false
     end
   end
@@ -28,19 +27,24 @@ class YearInReview::StoreShareImages
   def render
     share = YearInReview::ShareCard.new(recap)
     avatar = YearInReview::ShareAvatar.new(recap.user).data_uri if share.avatar?
-    YearInReview::ShareImage::SIZES.keys.to_h do |size|
-      [size, store(YearInReview::ShareImage.new(share, size:, avatar:))]
-    end
+    images =
+      YearInReview::ShareImage::SIZES.keys.to_h do |size|
+        [size, store(YearInReview::ShareImage.new(share, size:, avatar:))]
+      end
+    images.merge(RUN => run)
   end
 
   def store(image)
-    key = image.key
     previous = stored[image.size]
-    return previous if previous.is_a?(Hash) && previous["key"] == key
+    return previous if previous.is_a?(Hash) && previous["key"].to_s.start_with?(image.key_prefix)
 
-    body = image.png
+    key = image.key(run)
     url =
-      SpacesUpload.new(key:, body:, content_type: YearInReview::ShareImage::CONTENT_TYPE).perform
+      SpacesUpload.new(
+        key:,
+        body: image.png,
+        content_type: YearInReview::ShareImage::CONTENT_TYPE
+      ).perform
     { "key" => key, "url" => url }
   end
 
