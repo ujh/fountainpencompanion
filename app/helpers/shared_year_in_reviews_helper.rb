@@ -33,6 +33,9 @@ module SharedYearInReviewsHelper
   YEAR_IN_REVIEW_SHARE_IMAGE_LABELS = { "landscape" => "image", "story" => "story image" }.freeze
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
+  YEAR_IN_REVIEW_SVG_WIDE = /[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\u3000-\u303F\uFF01-\uFF60]/
+  YEAR_IN_REVIEW_SVG_WORD_BREAK = %r{(?<=\p{Ll})(?=\p{Lu})|(?<=[-/])(?=.)}
+  YEAR_IN_REVIEW_SVG_LINE_HEIGHT = 1.2
 
   def year_in_review_share_headline(share, limit: 3, without: [])
     YEAR_IN_REVIEW_HEADLINE
@@ -165,19 +168,55 @@ module SharedYearInReviewsHelper
     text.to_s.gsub(YEAR_IN_REVIEW_SVG_UNSAFE, "").squish
   end
 
-  def year_in_review_svg_lines(text, length, lines: 2)
-    wrapped =
-      year_in_review_svg_clean(text)
-        .split
-        .each_with_object([]) do |word, result|
-          if result.any? && result.last.length + word.length < length
-            result.last << " " << word
-          else
-            result << word.dup
-          end
+  def year_in_review_svg_fit(text, width:, top:, bottom:, max_font:, min_font: 12)
+    text = year_in_review_svg_clean(text)
+    fit = nil
+    max_font.downto(min_font) do |font|
+      [false, true].each do |inside_words|
+        lines = year_in_review_svg_wrap(text, width.to_f / font, inside_words:)
+        fit = year_in_review_svg_place(lines, font, top)
+        return fit if fit[:lines].empty? || fit[:lines].last[:y] + (font * 0.25) <= bottom
+      end
+    end
+    room =
+      (
+        (bottom - (min_font * 0.25) - fit[:lines].first[:y]) /
+          (min_font * YEAR_IN_REVIEW_SVG_LINE_HEIGHT)
+      ).floor + 1
+    kept = fit[:lines].first(room)
+    kept.last[:text] = "#{kept.last[:text].chop.chop.chop}..." if fit[:lines].size > room
+    fit.merge(lines: kept)
+  end
+
+  def year_in_review_svg_wrap(text, ems, inside_words: false)
+    text
+      .split
+      .each_with_object([]) do |word, lines|
+        joined = lines.any? ? "#{lines.last} #{word}" : word
+        if lines.any? && year_in_review_svg_ems(joined) <= ems
+          lines[-1] = joined
+        elsif inside_words || year_in_review_svg_ems(word) > ems
+          year_in_review_svg_fill(lines, year_in_review_svg_word_pieces(word, ems), ems)
+        else
+          lines << word
         end
-    wrapped = wrapped.first(lines - 1) + [wrapped.drop(lines - 1).join(" ")] if wrapped.size > lines
-    wrapped.map { |line| line.truncate(length) }
+      end
+  end
+
+  def year_in_review_svg_ems(text)
+    text.each_char.sum do |char|
+      if char.match?(YEAR_IN_REVIEW_SVG_WIDE)
+        1.0
+      elsif char == " "
+        0.32
+      elsif char.match?(/\p{Lu}/)
+        0.72
+      elsif char.match?(/\d/)
+        0.65
+      else
+        0.6
+      end
+    end
   end
 
   def year_in_review_svg_badges(labels, x:, y:, width:, font_size:, rows:)
@@ -210,5 +249,35 @@ module SharedYearInReviewsHelper
 
   def year_in_review_svg_hex(hex)
     hex if hex.is_a?(String) && hex.match?(/\A#\h{6}\z/)
+  end
+
+  private
+
+  def year_in_review_svg_word_pieces(word, ems)
+    word
+      .split(YEAR_IN_REVIEW_SVG_WORD_BREAK)
+      .flat_map { |piece| year_in_review_svg_ems(piece) <= ems ? [piece] : piece.chars }
+  end
+
+  def year_in_review_svg_fill(lines, pieces, ems)
+    pieces.each_with_index do |piece, index|
+      joined = index.zero? && lines.any? ? "#{lines.last} #{piece}" : "#{lines.last}#{piece}"
+      if lines.any? && year_in_review_svg_ems(joined) <= ems
+        lines[-1] = joined
+      else
+        lines << piece
+      end
+    end
+  end
+
+  def year_in_review_svg_place(lines, font, top)
+    step = font * YEAR_IN_REVIEW_SVG_LINE_HEIGHT
+    {
+      font_size: font,
+      lines:
+        lines.each_with_index.map do |line, index|
+          { text: line, y: (top + (font * 0.8) + (index * step)).round }
+        end
+    }
   end
 end

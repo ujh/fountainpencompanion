@@ -56,17 +56,74 @@ describe SharedYearInReviewsHelper do
     end
   end
 
-  describe "#year_in_review_svg_lines" do
-    it "wraps at word boundaries and cuts only what does not fit the last line" do
-      expect(helper.year_in_review_svg_lines("Pilot Custom 823", 20)).to eq(["Pilot Custom 823"])
-      expect(helper.year_in_review_svg_lines("Leonardo Officina Italiana Momento Zero", 20)).to eq(
-        ["Leonardo Officina", "Italiana Momento ..."]
+  describe "#year_in_review_svg_fit" do
+    def fit(text, width: 340, max_font: 24)
+      helper.year_in_review_svg_fit(text, width:, top: 452, bottom: 528, max_font:)
+    end
+
+    def words(fit) = fit[:lines].map { _1[:text] }
+
+    it "keeps a short name on one line at the largest size" do
+      expect(fit("Pilot Kon-peki")).to eq(
+        font_size: 24,
+        lines: [{ text: "Pilot Kon-peki", y: 471 }]
       )
-      expect(helper.year_in_review_svg_lines("A\u0001 very long name", 6)).to eq(
-        ["A very", "lon..."]
+    end
+
+    it "wraps at spaces, keeping words whole while they fit" do
+      result = fit("Pilot Iroshizuku Yama-Budo")
+
+      expect(result[:font_size]).to eq(24)
+      expect(words(result)).to eq(["Pilot Iroshizuku", "Yama-Budo"])
+    end
+
+    it "shrinks the name until all of it fits the box, without dropping any of it" do
+      name =
+        "Kyoto TAG x Asanel KIOKU NO IRO (Color of memory) MINI INK BOTTLE SET 2020 002 / " \
+          "Grass that can't go anywhere"
+      result = fit(name)
+
+      expect(result[:font_size]).to be < 24
+      expect(words(result).join(" ")).to eq(name)
+      expect(result[:lines].last[:y] + (result[:font_size] * 0.25)).to be <= 528
+    end
+
+    it "breaks inside a word at its capitals when that keeps the name larger" do
+      name = "Esterbrook TheCoffeeMonsterzCo Limited Edition Forgotten Iced Coffee"
+      result = fit(name)
+
+      expect(words(result)).to eq(
+        ["Esterbrook TheCoffee", "MonsterzCo Limited Edition", "Forgotten Iced Coffee"]
       )
-      expect(helper.year_in_review_svg_lines("Supercalifragilistic", 8)).to eq(["Super..."])
-      expect(helper.year_in_review_svg_lines(nil, 8)).to eq([])
+      expect(result[:font_size]).to be >
+        fit(name.sub("TheCoffeeMonsterzCo", "Thecoffeemonsterzco"))[:font_size]
+    end
+
+    it "breaks a word wider than the box after hyphens, then between letters" do
+      expect(words(fit("Aaaaaaaa-Bbbbbbbb", width: 120, max_font: 12))).to eq(
+        %w[Aaaaaaaa- Bbbbbbbb]
+      )
+      expect(words(fit("Supercalifragilistic", width: 60, max_font: 12))).to eq(
+        %w[Supercal ifragili stic]
+      )
+    end
+
+    it "counts wide characters as wide" do
+      expect(helper.year_in_review_svg_ems("呉須")).to eq(2.0)
+      expect(helper.year_in_review_svg_ems("ab")).to eq(1.2)
+    end
+
+    it "cuts only what does not fit at the smallest size" do
+      result = fit("Ink " * 200)
+
+      expect(result[:font_size]).to eq(12)
+      expect(result[:lines].last[:text]).to end_with("...")
+      expect(result[:lines].last[:y] + 3).to be <= 528
+    end
+
+    it "removes characters XML does not allow and draws nothing for no name" do
+      expect(words(fit("A\u0001 name"))).to eq(["A name"])
+      expect(fit(nil)).to eq(font_size: 24, lines: [])
     end
   end
 

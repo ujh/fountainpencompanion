@@ -712,15 +712,15 @@ top right, three columns under the numbers, all counted by the members who added
 collection (`year_in_review_card_highlights`, each ink at most once): "Best newcomer" (the first of
 `breakout_inks`, a release line by its name and without a swatch), "Most added" (the first of
 `most_added_inks` that is not the newcomer) and "Biggest climber" (the first of `rising_inks` that is
-neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name wrapped onto a
-second line, a strip of the colour families as wide
+neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name fitted into its column
+(`year_in_review_svg_fit`, below), a strip of the colour families as wide
 as their shares across the top (the page's generic family colours), and "fpc.ink" with the FPC capybara
 beside it, as on the share images (`year_in_review_svg_capybara`).
 
 - `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
   `ApplicationController.render`), the same template the SVG route renders. Like the share images it
   uses system font stacks, escapes text through ERB, removes characters XML does not allow and
-  wraps and cuts the ink names (`year_in_review_svg_lines`), draws only six-digit hex colours and only known
+  fits the ink names into their columns (`year_in_review_svg_fit`), draws only six-digit hex colours and only known
   colour families, so it stays well-formed XML whatever a name holds.
 - `png` turns the SVG into a PNG with libvips (`ruby-vips`: `Vips::Image.svgload_buffer(svg)
   .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
@@ -984,12 +984,20 @@ with its swatch, the favourite pen when chosen, a strip of palette swatches alon
 capybara (`public/images/capybara/capybara_square,w_200.png`, embedded as a `data:` URI by
 `year_in_review_svg_capybara`, so the PNG needs no other file). Text
 uses system font stacks (no web fonts) and goes through ERB escaping; characters XML does not allow are
-removed, ink and pen names wrap onto a second line and are cut only after that
-(`year_in_review_svg_lines`), other long text is truncated (`year_in_review_svg_text`), and only
+removed, ink and pen names are shown in full (`year_in_review_svg_fit`, below), other long text is truncated (`year_in_review_svg_text`), and only
 six-digit hex colours are
 drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
 `Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
 where a browser kept a copy. The SVG route never has the avatar: only the stored PNGs do.
+
+`year_in_review_svg_fit(text, width:, top:, bottom:, max_font:)` fits a name into its box: from the
+largest size down, one pixel at a time, it wraps the name at spaces, then also inside words (at a
+capital after a lowercase letter, TheCoffee·MonsterzCo, or after a hyphen or slash) where that keeps it
+larger, and takes the first size at which every line fits. A word wider than the box breaks at those
+points, then between letters. Widths are estimated per character (`year_in_review_svg_ems`: capitals,
+digits and spaces apart, CJK characters a full em), slightly on the wide side. Only a name that does
+not fit at the smallest size (12 px; over about 230 characters in a community card column, longer than
+any ink in the catalogue) is cut.
 
 `GET /y/:token.png` (`?size=story` as above) sends the stored PNG of that size through the app: the
 controller reads it from the bucket with `SpacesDownload` and answers with `send_data` as an attachment

@@ -96,14 +96,19 @@ describe YearInReview::CommunityCard do
     expect(text(document)).not_to include("mauve")
   end
 
-  it "wraps a long ink name onto a second line and cuts only what does not fit there" do
+  it "shows a long ink name in full, smaller and over more lines" do
+    name = ("Very Long Ink Name " * 5).strip
     community = community_data
-    community["most_added_inks"][0]["name"] = "Very Long Ink Name " * 5
+    community["most_added_inks"][0]["name"] = name
 
     document = svg(cohort.tap { _1.update!(community:) })
 
-    texts = document.xpath("//*[local-name()='text']").map(&:text)
-    expect(texts).to include("Very Long Ink Name Very", "Long Ink Name Very Lo...")
+    lines =
+      document.xpath(
+        "//*[local-name()='text'][starts-with(., 'Very') or starts-with(., 'Long') or starts-with(., 'Ink') or starts-with(., 'Name')]"
+      )
+    expect(lines.map(&:text).join(" ")).to eq(name)
+    expect(lines.map { _1["font-size"].to_i }.uniq.first).to be < 24
   end
 
   it "skips a biggest climber that is the most added ink, and leaves out a column it has nothing for" do
