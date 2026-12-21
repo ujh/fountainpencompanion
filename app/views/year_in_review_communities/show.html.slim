@@ -2,8 +2,7 @@
 = render "year_in_reviews/meta",
   title: "FPC #{@cohort.year} in ink: the community's Year in Review",
   description: year_in_review_community_description(@cohort),
-  url: year_in_review_community_url(@cohort.year),
-  year: @cohort.year
+  url: year_in_review_community_url(@cohort.year)
 
 = render "year_in_reviews/unreleased_notice", cohort: @cohort
 div class="fpc-yir fpc-yir-community"

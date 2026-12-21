@@ -40,3 +40,6 @@ sync_patreon_patrons:
 discover_review_feeds:
   cron: "20 3 * * *" # Every day at 3:20am
   class: DiscoverReviewFeeds
+year_in_review_rollout:
+  cron: "0 5 * * *" # Every day at 5am; acts from January 2 until the end of February only
+  class: YearInReviewRollout

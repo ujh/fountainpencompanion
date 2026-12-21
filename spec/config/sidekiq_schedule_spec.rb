@@ -13,4 +13,11 @@ describe "config/sidekiq_schedule.yml" do
       "cron" => "20 3 * * *"
     )
   end
+
+  it "rolls out the Year in Review once a day" do
+    expect(schedule["year_in_review_rollout"]).to include(
+      "class" => "YearInReviewRollout",
+      "cron" => "0 5 * * *"
+    )
+  end
 end
