@@ -247,7 +247,23 @@ class YearInReview::Activity
   end
 
   def pens_cleaned
-    @pens_cleaned ||= grouped_count(:pens_cleaned)
+    @pens_cleaned ||=
+      begin
+        event = population.events.fetch(:pens_cleaned)
+        event.relation.where(not_exists(same_day_refill)).group(event.user_id).count
+      end
+  end
+
+  def same_day_refill
+    fills = CurrentlyInked.arel_table
+    refill = fills.alias("refills")
+    exists_in(refill).where(
+      refill[:collected_pen_id]
+        .eq(fills[:collected_pen_id])
+        .and(refill[:collected_ink_id].eq(fills[:collected_ink_id]))
+        .and(refill[:inked_on].eq(fills[:archived_on]))
+        .and(refill[:id].not_eq(fills[:id]))
+    )
   end
 
   def loves_given

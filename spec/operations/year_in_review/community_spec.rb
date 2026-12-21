@@ -421,6 +421,10 @@ describe YearInReview::Community do
         loves_given: {
           count: 2,
           members: 2
+        },
+        contributors: {
+          count: 4,
+          members: 4
         }
       )
       expect(built[:catalogue_edits]).to eq(
@@ -440,6 +444,20 @@ describe YearInReview::Community do
           "items" => 2
         }
       )
+    end
+
+    it "counts each member who submitted a review, edited the catalogue, loved a review or reported a problem once" do
+      reviewer, editor, lover, reporter = members(4)
+      submit_review(reviewer)
+      edit_catalogue(reviewer)
+      edit_catalogue(editor, create(:macro_cluster, description: "Old"), description: "")
+      create(:ink_review_love, user: lover, created_at: Time.utc(2026, 6, 3))
+      create(:error_report, user: reporter, created_at: Time.utc(2026, 6, 3))
+      first_on_fpc = member
+      clustered_ink(first_on_fpc, create(:macro_cluster), at: Time.utc(2026, 2, 1))
+      run_suggester(member)
+
+      expect(community[:built_by_the_community][:contributors]).to eq(count: 4, members: 4)
     end
 
     it "hides every contribution with fewer members behind it than the aggregate threshold" do

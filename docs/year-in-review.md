@@ -6,9 +6,11 @@ The data layer of a yearly recap for members. What exists so far:
 - the rules that tell what members did from what the system did on their account;
 - the time window of a year, the population of members who get a recap, and their activity in the year;
 - the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
-  over the years.
+  over the years;
+- the recap of one member: the cards of the private page, the subset a share card may show, and an
+  activity profile.
 
-Nothing builds the per-member recaps or shows anything yet.
+Nothing generates the recaps for every member or shows anything yet.
 
 ## Tables
 
@@ -154,7 +156,8 @@ every member, so a member's row is the same in both runs.
 | `longest_usage_streak`                      | Most consecutive usage days inside the window                                                |
 | `top_pairing`                               | Pen and ink used on the most days (ties: lowest ink id, then pen id), with the ink's `private` flag; `nil` without usage |
 | `inks_added`, `inks_archived`               | Inks by kind (`bottle`, `sample`, `cartridge`, `swab`, `other` for a blank kind)              |
-| `pens_added`, `pens_archived`, `pens_cleaned` | Counts                                                                                     |
+| `pens_added`, `pens_archived`               | Counts                                                                                       |
+| `pens_cleaned`                              | Fills archived in the window, except those followed on the same day by a fill of the same pen and ink: a refill archives the old fill, which is not a clean |
 | `reviews`                                   | See below                                                                                    |
 | `catalogue_edits`                           | `YearInReview::HumanEdits` items per category, zeros when none                               |
 | `loves_given`, `error_reports`, `suggester_runs` | Counts of the events above                                                              |
@@ -237,7 +240,7 @@ Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing 
 | `brands`                 | `top`: up to 10 brands by public fills (`share` of public clustered fills); `long_tail`: `share` of fills outside the 10 brands with the most owners before the year, and `brands_filled` |
 | `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
 | `rhythm`                 | `fills` and `usage`: `busiest` weekday and `shares` per weekday; `first_of_month`: share of fills on the 1st      |
-| `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
+| `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `contributors`: members who submitted a review, edited the catalogue, loved a review or reported a problem (`Community.contributor?`); `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
 | `trends`                 | Year-over-year series from 2017 to the cohort year (see Trends below)                                           |
 
 Names, hexes and counts are stored as they were at the run. Ids are for links only: a page links an
@@ -282,3 +285,94 @@ All years together take about ten seconds on the production copy.
 In the cohort year every series equals the matching community number. A year's value is `nil` when fewer
 members than the `aggregate` threshold are behind it, and so is a colour family's share. A series or colour
 family with a value in at most one year is dropped, as are the leading years without any value.
+
+## Recap of a member
+
+`YearInReview::Build.new(user:, cohort:).perform` builds one member's recap for the cohort's year and
+saves it: it updates the member's row for that year if there is one (same id; `share_token`,
+`published_at` and `share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data`
+and `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
+eligible. `attributes` returns the same values without saving (for a dry run or a preview).
+
+The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
+(`user_ids: [user.id]`) and reads the member's inks, pens and fills with `YearInReview::Snapshot`. It
+takes about 20 to 300 ms per member on the production copy, most of it in `Activity`, and up to about
+0.9 s for members with thousands of inks. Rankings are read from the cohort's frozen histograms, so a
+build never changes them.
+
+### Data
+
+`data` and `share_data` are stored with string keys:
+
+| Key                | Content                                                                          |
+| ------------------ | -------------------------------------------------------------------------------- |
+| `schema_version`   | `1`                                                                              |
+| `year`             | The cohort's year                                                                |
+| `member_since`     | UTC sign-up date (`data` only)                                                   |
+| `new_member`       | Whether the member signed up during the year                                     |
+| `activity_profile` | `P1` to `P7`, see Profiles (`data` only)                                         |
+| `favourite_pen`    | `share_data` only: the pen of the share card, see Share data                     |
+| `sections`         | `your_year`, `collection`, `contributions` and `rankings`, each a list of cards  |
+
+Each card is `{"type" => ..., "values" => {...}}`. A card is left out when its threshold is not met, and
+counts of zero are left out of its values, so a page never shows a zero. "In the collection" means added
+before the cutoff and not archived before it. An ink reference is `{name, collected_ink_id,
+macro_cluster_id, hex, private}`: the name of the ink's macro cluster, or the member's own brand, line and
+ink name when the ink is not clustered (or in an ignored micro cluster); `private` only when true. A pen
+reference is `{name, collected_pen_id}` with the brand and model the member entered.
+
+| Type                  | Section       | Threshold                                   | Values                                                                                                   |
+| --------------------- | ------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `intro`               | your_year     | always                                      | `member_since` (year), `member_year` (1 in the sign-up year), `new_member`; new members also `joined_month` and `new_members` from the cohort |
+| `days_with_ink`       | your_year     | a day with any event                        | `days`, `by_month` (12 numbers); never ranked                                                            |
+| `fills`               | your_year     | 1 fill                                      | `fills`, `refills`, `unique_pairs`, `inks`, `pens`                                                       |
+| `favourites`          | your_year     | 3 fills, and an ink or pen filled twice     | `ink`: the ink filled most often, adding up the member's inks of one macro cluster, with `fills`; `pen`: the pen filled most often, with `fills`. Each only when filled at least twice |
+| `writing_days`        | your_year     | 10 usage days                               | `days`, `longest_streak`, `records`, `top_pairing` (`ink`, `pen`, `days`)                                |
+| `finished_and_retired`| your_year     | any of the values                           | `samples_finished`, `bottles_retired`, `other_inks_retired`, `pens_rehomed`, `pens_cleaned` (without refills) |
+| `suggester`           | your_year     | 1 run                                       | `runs`                                                                                                   |
+| `collection`          | collection    | an item in the collection; existing members | `inks`, `inks_by_kind` (`other` for no kind), `pens`                                                     |
+| `added`               | collection    | an item added; existing members             | Same keys, for the items added in the year (worded "added to FPC"); never ranked                         |
+| `catalogued_so_far`   | collection    | an item added; new members                  | Replaces `collection` and `added`, with the values of `added`                                            |
+| `palette`             | collection    | an ink in the collection with a colour      | `swatches`: up to 48 `{hex, collected_ink_id}`, one per colour, sorted by family, hue and lightness, sampled evenly when there are more; `families`: the top three `{family, share}` of the coloured inks; `family_count`; `coloured_inks`. Colours are never averaged |
+| `top_brand`           | collection    | 3 inks of one brand                         | `brand` (brand cluster name, else the most used brand name), `inks`, `total_inks`, `brands`, `collected_ink_id` |
+| `inks_in_community`   | collection    | a public clustered ink in the collection    | `most_shared` and `rarest` (only with two or more inks): ink references with `owners`, the non-spam members with a public ink of the macro cluster added before the cutoff |
+| `pens`                | collection    | a pen in the collection                     | `pens`, `brands`, `nib_mix`                                                                              |
+| `nib_mix`             | collection    | a pen with a known nib; members with pens but no inks | `nib_mix`, which then leaves the `pens` card                                                   |
+| `pens_in_community`   | collection    | a pen of a known model or brand             | `most_shared` and `rarest` pen model by `owners` (non-spam members with a pen of the model); without a model, the brand with most owners (`kind` `brand`): the pen's model's brand, or a `pens_models` row with the same brand text |
+| `still_with_you`      | collection    | existing members, an item added before the year | The oldest ink or pen in the collection: `item`, `since`, and its reference                          |
+| `milestone`           | collection    | existing members, a milestone crossed       | `count`: the highest of 10, 25, 50, 100, 250, 500 and 1000 inks (archived ones included) crossed in the year; `ink`: the ink that reached it |
+| `reviews`             | contributions | a review submitted or added                 | `Activity` `reviews`                                                                                     |
+| `catalogue`           | contributions | an edited item                              | `items` and the `HumanEdits` categories; `reach`: other non-spam members with a public ink of the edited macro clusters |
+| `first_on_fpc`        | contributions | a first ink                                 | `inks`, `members_since`, `examples`: up to three ink references with `members_since`, most followed first |
+| `loves_and_reports`   | contributions | a love given or a problem reported          | `loves_given`, `error_reports`                                                                           |
+| `contributor`         | contributions | `Community.contributor?`                    | `members`: the cohort's `contributors` count, when stored                                                |
+| `ranking`             | rankings      | a bucket from `ranking_bucket`              | `metric` (`fills`, `distinct_inks_filled`, `usage_days`), `bucket` (1, 5, 10, 25 or 50)                  |
+
+Nib groups (`nib_mix`) come from `NibProfile.parse`: a stub, italic or other broad character is
+`special`; otherwise the grade (`extra_fine` for UEF to EF, `fine`, `medium` for MF and M, `broad`,
+`extra_broad` for BB and BBB), else the width class. Pens that are not fountain pens or have no nib are
+left out.
+
+### Profiles
+
+`activity_profile` is the first that matches: `P1` 10 usage days; `P2` 3 fills; `P3` a fill, a clean or
+a usage record; `P4` a new member who added items; `P5` an existing member who added items; `P6` archived
+items; `P7` everyone else (contributions or suggester runs only). The `profile` column holds the same
+value, or `welcome` when the member has fewer than four content cards (every card in `your_year`,
+`collection` and `contributions` except `intro` and `contributor`).
+
+### Share data
+
+`share_data` is what a share card may show. It is built by the same card code for the `share` audience:
+
+- every named or coloured value comes from public inks (`private = false`) only, and keeps its
+  `collected_ink_id` so the page can drop it if the ink is private or gone by then: the favourite ink,
+  the top pairing (a public pairing is looked up when the top one has a private ink), the palette, the
+  top brand, the inks in the community, the oldest item (an ink), the first inks on FPC (counts include
+  private ones) and the milestone ink (left out when private; the count stays);
+- counts include private inks;
+- pens are named only in `favourite_pen`, so the share card can hide the pen in one place: the pen
+  filled most often in the year, else the newest pen in the collection, else none. The `favourites` card
+  has no `pen`, the top pairing no `pen`, `still_with_you` only inks, and there is no
+  `pens_in_community` card;
+- there are no comments, tips or other members' names.

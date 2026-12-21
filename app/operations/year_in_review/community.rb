@@ -40,6 +40,15 @@ class YearInReview::Community
         .sort_by { |family| [-family[:fills], family[:family]] }
     end
 
+    def contributor?(row)
+      [
+        row[:reviews][:submitted],
+        row[:catalogue_edits]["all"],
+        row[:loves_given],
+        row[:error_reports]
+      ].any?(&:positive?)
+    end
+
     def share(part, total)
       return 0.0 if total.zero?
 
@@ -382,7 +391,8 @@ class YearInReview::Community
       catalogue_edits: catalogue_edits.presence,
       first_on_fpc: stat { |row| row[:first_on_fpc][:inks].size },
       loves_given: stat { |row| row[:loves_given] },
-      error_reports: stat { |row| row[:error_reports] }
+      error_reports: stat { |row| row[:error_reports] },
+      contributors: stat { |row| self.class.contributor?(row) ? 1 : 0 }
     }.compact
   end
 
