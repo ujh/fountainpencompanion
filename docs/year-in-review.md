@@ -997,7 +997,8 @@ still public) and finishes after a newer run then no longer matches, instead of 
 has since hidden. If the `UPDATE` applies, it enqueues `DeleteSpacesObjects` for the stored files that
 are no longer used, so the old files are deleted only after the new ones are stored. If the recap
 changed meanwhile, it leaves what is stored, deletes the files it uploaded, and the job enqueues
-itself again to render from the newer state. A recap that is not shared and has
+itself again to render from the newer state, up to `RefreshYearInReviewShareImages::MAX_ATTEMPTS`
+runs; after the last one it reports `YearInReviewShareImagesNotStored` to Honeybadger and stops. A recap that is not shared and has
 nothing stored is left alone.
 
 As every run uploads under names of its own, no two runs upload the same file: a pending

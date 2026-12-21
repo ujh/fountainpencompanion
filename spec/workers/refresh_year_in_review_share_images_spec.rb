@@ -19,8 +19,34 @@ describe RefreshYearInReviewShareImages do
     )
 
     described_class.new.perform(recap.id)
+    expect(described_class.jobs.sole["args"]).to eq([recap.id, 2])
 
-    expect(described_class.jobs.sole["args"]).to eq([recap.id])
+    described_class.drain
+
+    expect(YearInReview::StoreShareImages).to have_received(:new).exactly(
+      described_class::MAX_ATTEMPTS
+    ).times
+  end
+
+  it "stops after the last attempt and reports it, instead of running forever" do
+    recap = create(:year_in_review, share_token: "Tok3n")
+    allow(YearInReview::StoreShareImages).to receive(:new).and_return(
+      instance_double(YearInReview::StoreShareImages, perform: false)
+    )
+    allow(Honeybadger).to receive(:notify)
+
+    described_class.new.perform(recap.id, described_class::MAX_ATTEMPTS)
+
+    expect(described_class.jobs).to be_empty
+    expect(Honeybadger).to have_received(:notify).with(
+      "Year in Review share images not stored after 5 attempts",
+      hash_including(
+        error_class: "YearInReviewShareImagesNotStored",
+        context: {
+          recap_id: recap.id
+        }
+      )
+    )
   end
 
   it "does nothing for a recap that is gone" do
