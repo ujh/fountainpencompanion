@@ -190,9 +190,13 @@ module SharedYearInReviewsHelper
     end
   end
 
+  def self.capybara_data_uri
+    @capybara_data_uri ||=
+      "data:image/png;base64,#{Base64.strict_encode64(YEAR_IN_REVIEW_CAPYBARA.binread)}".freeze
+  end
+
   def year_in_review_svg_capybara
-    @year_in_review_svg_capybara ||=
-      "data:image/png;base64,#{Base64.strict_encode64(YEAR_IN_REVIEW_CAPYBARA.binread)}"
+    SharedYearInReviewsHelper.capybara_data_uri
   end
 
   def year_in_review_svg_hex(hex)

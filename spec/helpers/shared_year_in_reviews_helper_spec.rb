@@ -147,6 +147,18 @@ describe SharedYearInReviewsHelper do
     end
   end
 
+  describe "#year_in_review_svg_capybara" do
+    it "reads the capybara once per process, not once per image" do
+      uri = helper.year_in_review_svg_capybara
+      allow(SharedYearInReviewsHelper::YEAR_IN_REVIEW_CAPYBARA).to receive(
+        :binread
+      ).and_call_original
+
+      expect(helper.year_in_review_svg_capybara).to equal(uri)
+      expect(SharedYearInReviewsHelper::YEAR_IN_REVIEW_CAPYBARA).not_to have_received(:binread)
+    end
+  end
+
   describe "#year_in_review_svg_hex" do
     it "accepts six digit hex colours only" do
       expect(helper.year_in_review_svg_hex("#a1B2c3")).to eq("#a1B2c3")
