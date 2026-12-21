@@ -869,6 +869,22 @@ describe "Year in Review sharing" do
       expect(response.body).not_to include("gravatar", Digest::MD5.hexdigest("ink.fan@example.com"))
     end
 
+    it "never puts the member's avatar into the SVG route, only into the stored PNGs" do
+      gravatar = stub_gravatar
+      recap = published_recap(share_options: { "pen" => true, "name" => true }).reload
+      store_images(recap)
+
+      [{}, { size: "story" }].each do |params|
+        get("/y/#{recap.share_token}.svg", params:)
+
+        expect(response).to be_successful
+        expect(response.body).to include(user.name)
+        expect(Nokogiri.XML(response.body).remove_namespaces!.css("image")).to be_empty
+        expect(response.body).not_to include("data:image")
+      end
+      expect(gravatar).to have_been_requested.once
+    end
+
     it "fetches no Gravatar while the member keeps their name off" do
       gravatar = stub_gravatar
       recap = published_recap.reload

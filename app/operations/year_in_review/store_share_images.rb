@@ -1,28 +1,32 @@
 class YearInReview::StoreShareImages
   RUN = "run".freeze
 
-  attr_accessor :recap, :stored, :run
+  attr_accessor :recap, :stored, :run, :uploaded
 
   def initialize(recap)
     self.recap = recap
     self.stored = recap.share_images.to_h
     self.run = SecureRandom.hex(8)
+    self.uploaded = []
   end
 
   def perform
-    images = recap.publicly_shared? ? render : {}
-    return true if images.empty? && stored.empty?
-
-    if replace(images)
-      delete(keys(stored) - keys(images))
-      true
-    else
-      delete(keys(images) - keys(stored))
-      false
-    end
+    images, replaced = render_and_replace
+    delete(replaced ? keys(stored) - keys(images) : uploaded)
+    replaced
   end
 
   private
+
+  def render_and_replace
+    finished = false
+    images = recap.publicly_shared? ? render : {}
+    replaced = (images.empty? && stored.empty?) || replace(images)
+    finished = true
+    [images, replaced]
+  ensure
+    delete(uploaded) unless finished
+  end
 
   def render
     share = YearInReview::ShareCard.new(recap)
@@ -39,6 +43,7 @@ class YearInReview::StoreShareImages
     return previous if previous.is_a?(Hash) && previous["key"].to_s.start_with?(image.key_prefix)
 
     key = image.key(run)
+    uploaded << key
     url =
       SpacesUpload.new(
         key:,

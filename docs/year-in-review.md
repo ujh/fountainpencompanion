@@ -733,7 +733,7 @@ value unless the environment overrides it:
 | Credentials | none (Fly secrets in production)                        | `DO_SPACES_KEY`, `DO_SPACES_SECRET` |
 
 `SpacesUpload.new(key:, body:, content_type:).perform` uploads the file `public-read` with the given
-content type and `Cache-Control: public, max-age=31536000, immutable`, and returns
+content type and `SpacesUpload::CACHE_CONTROL` (a long, immutable public cache), and returns
 `<public URL>/<key>`. The client sends checksums only where S3 requires them, as Spaces does not
 accept every checksum newer AWS SDKs add. With an endpoint override it addresses the bucket in the path
 (`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
@@ -745,8 +745,8 @@ further options to the client.
 
 `SpacesDelete.new(keys:).perform` deletes each object (`DeleteObject`, one request per key; deleting a
 missing object succeeds), and `SpacesDownload.new(key:).perform` reads one, or returns `nil` when it is
-gone. The download is made inside a web request, so its client gives up sooner (2 s to connect, 5 s to
-read, one retry). The `DeleteSpacesObjects` job (queue `low`, retried by Sidekiq) runs `SpacesDelete`
+gone. The download is made inside a web request, so its client gives up sooner
+(`SpacesDownload::TIMEOUTS`). The `DeleteSpacesObjects` job (queue `low`, retried by Sidekiq) runs `SpacesDelete`
 for a list of keys; every deletion of share images goes through it.
 
 In development `docker-compose up` starts a local S3 server in its place: the `spaces` service runs
@@ -1009,8 +1009,9 @@ which the `UPDATE` checks.
 
 When the member shows their name and has one (`ShareCard#avatar?`: the name choice is on and the
 member is not Anonymous), `YearInReview::ShareAvatar` fetches their Gravatar on the server
-(`User#profile_image_url(size: 160)`, `d=identicon`, which `AccountsHelper#profile_image_url` uses too),
-waiting at most 2 s to connect and 3 s to read, and reading at most 200 KB. It keeps only PNG or JPEG
+(`User#profile_image_url(size: ShareAvatar::SIZE)`, `d=identicon`, which `AccountsHelper#profile_image_url`
+uses too), waiting at most `OPEN_TIMEOUT` to connect and `READ_TIMEOUT` to read, and reading at most
+`MAX_BYTES`. It keeps only PNG or JPEG
 bytes (by their signature, not by the address or the content type) and returns them as a
 `data:image/png;base64,...` (or `image/jpeg`) URI, which the templates draw in a circle left of
 "by <name>". librsvg draws `data:` images and does not load other addresses. A failed, slow, oversized

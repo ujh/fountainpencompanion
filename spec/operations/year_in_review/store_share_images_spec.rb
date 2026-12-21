@@ -292,6 +292,39 @@ describe YearInReview::StoreShareImages do
     end
   end
 
+  describe "a run that fails" do
+    it "deletes what it uploaded when a later upload fails" do
+      recap = published_recap
+      uploads = 0
+      allow(SpacesUpload).to receive(:new).and_wrap_original do |original, **args|
+        uploads += 1
+        raise Aws::S3::Errors::ServiceUnavailable.new(nil, "down") if uploads == 2
+
+        original.call(**args)
+      end
+
+      expect { store(recap) }.to raise_error(Aws::S3::Errors::ServiceUnavailable)
+
+      expect(recap.reload.share_images).to eq({})
+      expect(deleted_keys.size).to eq(2)
+      DeleteSpacesObjects.drain
+      expect(objects).to be_empty
+    end
+
+    it "deletes what it uploaded when it cannot store the result" do
+      recap = published_recap
+      allow_any_instance_of(ActiveRecord::Relation).to receive(:update_all).and_raise(
+        ActiveRecord::ConnectionFailed
+      )
+
+      expect { store(recap) }.to raise_error(ActiveRecord::ConnectionFailed)
+
+      expect(deleted_keys.size).to eq(2)
+      DeleteSpacesObjects.drain
+      expect(objects).to be_empty
+    end
+  end
+
   describe "a recap that changed while the images were rendered" do
     it "keeps what the other change stored, deletes only its own uploads and says so" do
       recap = published_recap
