@@ -36,7 +36,7 @@ describe("the production bundle", () => {
     const { document, errors } = loadBundle();
 
     await vi.waitFor(() =>
-      expect(document.getElementById("new-public-inks").children.length).toBeGreaterThan(0)
+      expect(document.getElementById("new-public-inks").textContent).toContain("Maker")
     );
     expect(errors).toEqual([]);
   });
