@@ -5,9 +5,8 @@ p class="fpc-yir-card__lead"
   - else
     = render "year_in_reviews/ink", ink: values
 - since = year_in_review_month(values["since"])
-- collection = "your collection"
 p class="mb-0"
   - if since
-    | In #{collection} since #{since}, and still going strong.
+    | In your collection since #{since}, and still going strong.
   - else
-    | The oldest item in #{collection}, and still going strong.
+    | The oldest item in your collection, and still going strong.

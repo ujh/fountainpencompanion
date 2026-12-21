@@ -1,18 +1,17 @@
 h3 class="fpc-yir-card__title" Ink & brand pages
 = render "year_in_reviews/stat", count: values["items"], word: "page improved", plural: "pages improved"
-- wrote = "You wrote"
 - if values.values_at("ink_descriptions", "brand_descriptions", "name_fixes", "colour_cleanups").any?
   ul class="fpc-yir-card__facts"
     - if values["ink_descriptions"]
       - firsts = year_in_review_firsts(values["first_ink_descriptions"], values["ink_descriptions"])
       li
-        | #{wrote} #{year_in_review_count(values["ink_descriptions"], "ink description")}
+        | You wrote #{year_in_review_count(values["ink_descriptions"], "ink description")}
         - if firsts
           |  (#{firsts})
     - if values["brand_descriptions"]
       - firsts = year_in_review_firsts(values["first_brand_descriptions"], values["brand_descriptions"])
       li
-        | #{wrote} #{year_in_review_count(values["brand_descriptions"], "brand description")}
+        | You wrote #{year_in_review_count(values["brand_descriptions"], "brand description")}
         - if firsts
           |  (#{firsts})
     - if values["name_fixes"]
