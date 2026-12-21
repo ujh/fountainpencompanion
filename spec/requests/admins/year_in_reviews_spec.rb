@@ -1,0 +1,189 @@
+require "rails_helper"
+
+describe Admins::YearInReviewsController do
+  include YearInReviewRecapData
+  include YearInReviewHelpers
+
+  let(:admin) { create(:user, :admin) }
+  let(:cohort) do
+    create(
+      :year_in_review_cohort,
+      year: 2026,
+      cutoff_on: Date.new(2027),
+      generated_at: Time.utc(2027, 1, 5, 10),
+      user_count: 7,
+      community: {
+      },
+      distributions: {
+      }
+    )
+  end
+
+  def document
+    Nokogiri.HTML(response.body)
+  end
+
+  describe "#index" do
+    it "requires an admin" do
+      sign_in(create(:user))
+
+      get "/admins/year_in_reviews"
+
+      expect(response).to redirect_to(new_user_session_path)
+    end
+
+    it "requires a signed in user" do
+      get "/admins/year_in_reviews"
+
+      expect(response).to redirect_to(new_user_session_path)
+    end
+
+    it "lists each cohort with its state and recaps per profile" do
+      released = create(:year_in_review_cohort, :released, year: 2025, user_count: 2)
+      create(:year_in_review, cohort: released, profile: "P2")
+      create(:year_in_review, cohort: released, profile: "welcome")
+      2.times { create(:year_in_review, cohort:, profile: "P1") }
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      expect(response).to be_successful
+      years = document.css("section[data-year]").map { |section| section["data-year"] }
+      expect(years).to eq(%w[2026 2025])
+      rows =
+        document
+          .css("section[data-year='2026'] table")
+          .first
+          .css("tr")
+          .to_h { |row| [row.at_css("th").text, row.at_css("td").text] }
+      expect(rows).to include(
+        "Cutoff" => "2027-01-01",
+        "Released" => "no",
+        "Eligible members" => "7",
+        "Recaps" => "2"
+      )
+      profiles =
+        document
+          .css("section[data-year='2025'] tbody")
+          .last
+          .css("tr")
+          .map { |row| row.css("td").first(2).map(&:text) }
+      expect(profiles).to eq([%w[P2 1], %w[welcome 1]])
+      released_row =
+        document
+          .css("section[data-year='2025'] tr")
+          .find { |row| row.at_css("th")&.text == "Released" }
+      expect(released_row.at_css("td").text).not_to eq("no")
+    end
+
+    it "links up to three sample members per profile by id only" do
+      recaps = Array.new(4) { create(:year_in_review, cohort:, profile: "P3") }
+      recaps.each { |recap| recap.user.update!(name: "Named #{recap.user_id}") }
+      sign_in(admin)
+
+      get "/admins/year_in_reviews"
+
+      links = document.css("section[data-year='2026'] td a").map { |link| link["href"] }
+      expect(links).to eq(
+        recaps
+          .map(&:user_id)
+          .sort
+          .first(3)
+          .map { |id| admins_year_in_review_user_path(year: 2026, user_id: id) }
+      )
+      recaps.each do |recap|
+        expect(response.body).not_to include(recap.user.email, "Named #{recap.user_id}")
+      end
+    end
+
+    it "links the page from the admin navigation" do
+      sign_in(admin)
+
+      get "/admins/dashboard"
+
+      expect(document.css("#header a").map { |link| link["href"] }).to include(
+        admins_year_in_reviews_path
+      )
+    end
+  end
+
+  describe "#show" do
+    before { cohort }
+
+    let(:previewed) do
+      member.tap do |user|
+        ink = old_ink(user, brand_name: "Preview", ink_name: "Ink", color: "#336699")
+        3.times { |day| fill(user, ink:, on: Date.new(2026, 3, day + 1)) }
+      end
+    end
+
+    it "requires an admin" do
+      sign_in(create(:user))
+
+      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
+
+      expect(response).to redirect_to(new_user_session_path)
+    end
+
+    it "renders the stored recap with the application layout and the card partials" do
+      create(:year_in_review, user: previewed, cohort:, profile: "P1", data: recap_data(year: 2026))
+      sign_in(admin)
+
+      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
+
+      expect(response).to be_successful
+      expect(response.body).to include("fpc-footer")
+      expect(document.at_css(".fpc-yir-preview").text.squish).to include(
+        "Admin preview of user #{previewed.id}'s 2026 recap.",
+        "Stored recap, profile P1"
+      )
+      expect(document.at_css(".fpc-yir__intro").text.squish).to start_with(
+        "It counts everything from 1 January 2026"
+      )
+      expect(response.body).not_to include("Only you can see this page")
+      YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.each_key do |type|
+        expect(document.css("[data-card='#{type}']")).to be_present, "#{type} is missing"
+      end
+    end
+
+    it "builds a recap on the fly for a member without one and does not save it" do
+      sign_in(admin)
+
+      expect { get "/admins/year_in_reviews/2026/users/#{previewed.id}" }.not_to change(
+        YearInReview,
+        :count
+      )
+
+      expect(response).to be_successful
+      expect(document.at_css(".fpc-yir-preview").text.squish).to include(
+        "Not stored: built just now and not saved, profile P2."
+      )
+      expect(document.at_css("[data-card='fills']").text).to include("3")
+      expect(response.body).to include("Preview Ink")
+    end
+
+    it "says so when the member is not eligible or had no activity in the year" do
+      quiet = member
+      sign_in(admin)
+
+      get "/admins/year_in_reviews/2026/users/#{quiet.id}"
+
+      expect(response).to be_successful
+      expect(document.at_css(".fpc-yir-preview").text.squish).to include(
+        "They are not eligible or had no activity in the year, so they get no recap."
+      )
+      expect(response.body).not_to include("data-card")
+    end
+
+    it "returns not found for a year without a cohort or an unknown user" do
+      sign_in(admin)
+
+      get "/admins/year_in_reviews/2024/users/#{previewed.id}"
+      expect(response).to have_http_status(:not_found)
+
+      sign_in(admin)
+      get "/admins/year_in_reviews/2026/users/0"
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+end

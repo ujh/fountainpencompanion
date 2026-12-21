@@ -1,0 +1,14 @@
+h3 class="fpc-yir-card__title" Finished & retired
+ul class="fpc-yir-card__facts"
+  - if values["samples_finished"]
+    li #{year_in_review_count(values["samples_finished"], "sample")} finished
+  - if values["bottles_retired"]
+    li #{year_in_review_count(values["bottles_retired"], "bottle")} retired
+  - if values["other_inks_retired"]
+    li #{year_in_review_count(values["other_inks_retired"], "other ink")} archived
+  - if values["pens_rehomed"]
+    li #{year_in_review_count(values["pens_rehomed"], "pen")} rehomed
+  - if values["pens_cleaned"]
+    li #{year_in_review_count(values["pens_cleaned"], "pen")} cleaned
+- if values["samples_finished"]
+  p class="fpc-yir-card__aside mb-0" Every empty sample makes room for the next one.

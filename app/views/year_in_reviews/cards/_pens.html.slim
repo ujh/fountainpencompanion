@@ -1,0 +1,8 @@
+h3 class="fpc-yir-card__title" Your pens
+div class="fpc-yir-card__stats"
+  = render "year_in_reviews/stat", count: values["pens"], word: "pen"
+  = render "year_in_reviews/stat", count: values["brands"], word: "brand"
+- nibs = year_in_review_nib_mix(values["nib_mix"])
+- if nibs.any?
+  p class="fpc-yir-card__aside" Your nibs
+  = render "year_in_reviews/bars", rows: nibs

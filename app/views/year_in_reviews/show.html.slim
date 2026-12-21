@@ -1,0 +1,4 @@
+- content_for :title, "Your #{@cohort.year} in ink"
+
+= render "year_in_reviews/unreleased_notice", cohort: @cohort
+= render "year_in_reviews/recap", recap: @recap, cohort: @cohort, tips: @tips
