@@ -156,7 +156,7 @@ describe Admins::YearInReviewsController do
       expect(announcement.text.squish).to include("(published 06 Jan 05:15)")
     end
 
-    it "links the community card and an unpublished blog post before the rollout stored them" do
+    it "previews the community card and links an unpublished blog post before the rollout stored them" do
       cohort
       draft = create(:blog_post, title: "Draft")
       create(:year_in_review_cohort, year: 2025, blog_post: draft)
@@ -165,9 +165,12 @@ describe Admins::YearInReviewsController do
       get "/admins/year_in_reviews"
 
       announcement = document.at_css("[data-announcement='2026']")
-      expect(announcement.at_css("img")).to be_nil
-      expect(announcement.at_css("a")["href"]).to eq("/year_in_review/2026/community.svg")
+      preview = announcement.at_css("img[data-preview='community']")
+      svg = Base64.decode64(preview["src"].delete_prefix("data:image/svg+xml;base64,"))
+      expect(Nokogiri.XML(svg, &:strict).root.name).to eq("svg")
+      expect(svg).to include("FPC 2026 in ink")
       expect(announcement.text.squish).to include(
+        "No community image stored yet; it is stored when the blog post is made.",
         "No blog post yet: the rollout publishes it after the release."
       )
       draft_link =
@@ -226,6 +229,28 @@ describe Admins::YearInReviewsController do
       YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.each_key do |type|
         expect(document.css("[data-card='#{type}']")).to be_present, "#{type} is missing"
       end
+    end
+
+    it "shows the member's landscape and story share images with their current choices" do
+      recap =
+        create(
+          :year_in_review,
+          user: previewed,
+          cohort:,
+          profile: "P1",
+          data: recap_data(year: 2026)
+        )
+      recap.update!(share_options: { "name" => true, "pen" => false })
+      sign_in(admin)
+
+      get "/admins/year_in_reviews/2026/users/#{previewed.id}"
+
+      section = document.at_css("[data-section='share_images']")
+      expect(section.text.squish).to include("(name shown, pen hidden)")
+      expect(section.css("img[data-share='image']").map { _1["data-size"] }).to eq(
+        %w[landscape story]
+      )
+      expect(section.css("img").map { _1["src"] }).to all(start_with("data:image/svg+xml;base64,"))
     end
 
     it "hides the rankings of a member who turned them off, as the member sees the page" do

@@ -324,6 +324,10 @@
   box-shadow: var(--bs-box-shadow-sm);
 }
 
+.fpc-yir-share-image--story {
+  max-width: 360px;
+}
+
 .fpc-yir-share-step {
   &__form {
     max-width: 80ch;

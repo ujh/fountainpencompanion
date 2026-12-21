@@ -30,9 +30,8 @@
       - if cohort.community_image_url.present?
         = image_tag cohort.community_image_url, alt: "FPC #{cohort.year} in ink: the community's Year in Review", width: 600, height: 315, class: "img-fluid border"
       - else
-        p
-          ' No community image stored yet:
-          = link_to "preview the community card (SVG)", year_in_review_community_path(cohort.year, format: :svg)
+        p No community image stored yet; it is stored when the blog post is made. Preview:
+        = image_tag "data:image/svg+xml;base64,#{Base64.strict_encode64(YearInReview::CommunityCard.new(cohort).svg)}", alt: "FPC #{cohort.year} in ink: the community's Year in Review", width: 600, height: 315, class: "img-fluid border", data: { preview: "community" }
       - if cohort.blog_post
         p
           ' Blog post:

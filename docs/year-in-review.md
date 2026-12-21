@@ -646,11 +646,14 @@ first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:us
 that member's stored recap with the same partials in the application layout, released or not, without
 the member page's "Only you can see this page". For a member without a stored recap it builds one with
 `YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
-says that the member is not eligible or had no activity in the year.
+says that the member is not eligible or had no activity in the year. Below the recap, "Share images"
+shows the member's landscape and story images with their current choices (name and pen, said above
+them), through `year_in_review_share_card_image`: the stored PNG while it matches, else the SVG as a
+`data:` URI.
 
 Under each cohort's table the page shows the stored community image or, before the
-announcement stored one, a link to the community card SVG (`/year_in_review/:year/community.svg`, which
-admins can open before the release); and the blog post: its public page with the publication time once
+announcement stored one, the community card drawn from the stored community data as an SVG `data:`
+URI; and the blog post: its public page with the publication time once
 published, its admin edit page while it is not published yet, or "No blog post yet".
 
 ## Community page

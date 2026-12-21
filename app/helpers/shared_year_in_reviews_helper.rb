@@ -91,9 +91,9 @@ module SharedYearInReviewsHelper
     end
   end
 
-  def year_in_review_share_card_image(share)
-    image = YearInReview::ShareImage.new(share, size: "landscape")
-    stored = share.recap.share_image("landscape")
+  def year_in_review_share_card_image(share, size: "landscape")
+    image = YearInReview::ShareImage.new(share, size:)
+    stored = share.recap.share_image(size)
     src =
       if stored && stored["preview"] == image.digest
         stored["url"]
@@ -103,11 +103,12 @@ module SharedYearInReviewsHelper
     image_tag(
       src,
       alt: year_in_review_share_description(share),
-      width: YearInReview::ShareImage::SIZES.dig("landscape", :width),
-      height: YearInReview::ShareImage::SIZES.dig("landscape", :height),
-      class: "fpc-yir-share-image",
+      width: YearInReview::ShareImage::SIZES.dig(size, :width),
+      height: YearInReview::ShareImage::SIZES.dig(size, :height),
+      class: "fpc-yir-share-image fpc-yir-share-image--#{size}",
       data: {
-        share: "image"
+        share: "image",
+        size:
       }
     )
   end

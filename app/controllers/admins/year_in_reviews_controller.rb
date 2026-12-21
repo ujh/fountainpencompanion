@@ -13,6 +13,7 @@ class Admins::YearInReviewsController < Admins::BaseController
           :user_count,
           :pending_user_ids,
           :community_image_url,
+          :community,
           :blog_post_id
         )
         .includes(:blog_post)
