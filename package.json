@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.20",
-    "@babel/eslint-parser": "^7.29.17",
+    "@babel/eslint-parser": "^7.29.20",
     "@babel/preset-env": "^7.29.20",
     "@babel/preset-react": "^7.29.17",
     "@eslint/compat": "^2.1.1",

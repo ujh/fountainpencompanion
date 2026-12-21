@@ -292,8 +292,8 @@ importers:
         specifier: ^7.29.20
         version: 7.29.20(supports-color@8.1.1)
       '@babel/eslint-parser':
-        specifier: ^7.29.17
-        version: 7.29.17(@babel/core@7.29.20(supports-color@8.1.1))(eslint@9.39.2(supports-color@8.1.1))
+        specifier: ^7.29.20
+        version: 7.29.20(@babel/core@7.29.20(supports-color@8.1.1))(eslint@9.39.2(supports-color@8.1.1))
       '@babel/preset-env':
         specifier: ^7.29.20
         version: 7.29.20(@babel/core@7.29.20(supports-color@8.1.1))(supports-color@8.1.1)
@@ -417,8 +417,8 @@ packages:
     resolution: {integrity: sha512-jtsdQMo4rwKb5Bejuwd/gcKTD5KXN+SlTb2mFLoF0zOaX6S7J6szGR7ikBN2ZTc/P7ThlJXl+hY0Ffwp07SE0A==}
     engines: {node: '>=6.9.0'}
 
-  '@babel/eslint-parser@7.29.17':
-    resolution: {integrity: sha512-sJGKbE6JM6uJ89ISu/CElYDl1p1Ix3AMkH22iMlLhsPINmVIBxNLgTjQvGahCB0rTuzuH07M2LbHklVxFet9Qw==}
+  '@babel/eslint-parser@7.29.20':
+    resolution: {integrity: sha512-sGXWCjbl+EQqjZEiZ2td/8ENPf9gKDKWkBMYMK359KP4f3e2fDjmXoHI0bBQNGsgYVnGe3pmku8A5pMOxFpwag==}
     engines: {node: ^10.13.0 || ^12.13.0 || >=14.0.0}
     peerDependencies:
       '@babel/core': ^7.11.0
@@ -4073,7 +4073,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@babel/eslint-parser@7.29.17(@babel/core@7.29.20(supports-color@8.1.1))(eslint@9.39.2(supports-color@8.1.1))':
+  '@babel/eslint-parser@7.29.20(@babel/core@7.29.20(supports-color@8.1.1))(eslint@9.39.2(supports-color@8.1.1))':
     dependencies:
       '@babel/core': 7.29.20(supports-color@8.1.1)
       '@nicolo-ribaudo/eslint-scope-5-internals': 5.1.1-v1
