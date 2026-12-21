@@ -36,9 +36,8 @@ class CleanUp
 
   # Unlock accounts where deletion was requested more than 24h ago but the account still exists
   def clear_expired_deletion_requests
-    users = User.where("deletion_requested_at < ?", 24.hours.ago)
-    user_ids = users.ids
-    users.update_all(deletion_requested_at: nil)
+    user_ids = User.where("deletion_requested_at < ?", 24.hours.ago).ids
+    User.where(id: user_ids).update_all(deletion_requested_at: nil)
     YearInReview.refresh_share_images(YearInReview.where(user_id: user_ids))
   end
 
