@@ -15,11 +15,13 @@ class YearInReview::Announcement
   def body
     [
       intro,
+      own_year,
       image,
       helpers.year_in_review_hero_sentence(year, community["hero"]),
+      added,
       *inks,
-      *contributions,
-      *own_year
+      *colours,
+      *contributions
     ].compact.join("\n\n") + "\n"
   end
 
@@ -41,35 +43,82 @@ class YearInReview::Announcement
       "with ink."
   end
 
+  def added
+    numbers = community["numbers"].to_h
+    counts =
+      { "inks_added" => "ink", "pens_added" => "pen" }.filter_map do |key, word|
+        count = numbers[key].is_a?(Hash) ? numbers[key]["count"].to_i : 0
+        helpers.year_in_review_count(count, word) if count.positive?
+      end
+    "Members added #{counts.to_sentence} to their collections." if counts.any?
+  end
+
   def inks
-    top = helpers.year_in_review_top_inks(community)
+    lists = [most_added, climbers, newcomers].compact
+    return [] if lists.empty?
+
+    [
+      "## Inks of the year",
+      "All three lists count the members who added an ink to their collection in #{year}.",
+      *lists.flatten
+    ]
+  end
+
+  def most_added
+    inks = helpers.year_in_review_most_added_inks(community).first(TOP_INKS)
+    return if inks.empty?
+
+    [
+      "### Most added",
+      inks
+        .map { |ink| "- #{markdown(ink["name"])}, added by #{members(ink["members"])}" }
+        .join("\n")
+    ]
+  end
+
+  def climbers
+    inks = helpers.year_in_review_rising_inks(community).first(TOP_INKS)
+    return if inks.empty?
+
+    [
+      "### Biggest climbers",
+      "Inks already on FPC before #{year} that many more members added than in #{year - 1}:",
+      inks
+        .map do |ink|
+          "- #{markdown(ink["name"])}: #{ink["previous_members"].to_i} → #{members(ink["members"])}"
+        end
+        .join("\n")
+    ]
+  end
+
+  def newcomers
+    inks = helpers.year_in_review_breakout_inks(community).first(TOP_INKS)
+    return if inks.empty?
+
+    [
+      "### Best newcomers",
+      "Inks new to FPC in #{year}:",
+      inks.map { |ink| "- #{markdown(ink["name"])}, added by #{members(ink["owners"])}" }.join("\n")
+    ]
+  end
+
+  def members(count) = helpers.year_in_review_members(count)
+
+  def colours
     family = helpers.year_in_review_card_families(community["colours"]).first
-    return [] if top.empty? && family.nil?
+    return [] unless family
 
-    ["## Ink of the year", *ink_of_the_year(top), colour_family(family)].compact
+    [
+      "## Colours",
+      "#{family["family"].capitalize} was the leading colour family, with " \
+        "#{helpers.year_in_review_percent(family["share"])} of fills.",
+      (colour_strip if image_url.present?)
+    ].compact
   end
 
-  def ink_of_the_year(top)
-    first, *rest = top.first(TOP_INKS)
-    return [] unless first
-
-    lines = ["The ink of the year is **#{markdown(first["name"])}**#{filled_by(first)}."]
-    if rest.any?
-      lines << "The rest of the top #{rest.size + 1}:"
-      lines << rest.map { |ink| "- #{markdown(ink["name"])}#{filled_by(ink)}" }.join("\n")
-    end
-    lines
-  end
-
-  def filled_by(ink)
-    ", filled by #{helpers.year_in_review_members(ink["members"])}" if ink["members"].to_i.positive?
-  end
-
-  def colour_family(family)
-    return unless family
-
-    "#{family["family"].capitalize} was the leading colour family, with " \
-      "#{helpers.year_in_review_percent(family["share"])} of fills."
+  def colour_strip
+    "The strip across the top of the image shows every colour family, each as wide as its " \
+      "share of fills."
   end
 
   def contributions
@@ -89,15 +138,8 @@ class YearInReview::Announcement
   end
 
   def own_year
-    [
-      "## Your own year",
-      "Every member who was busy with ink has a recap of their own year: " \
-        "[see your #{year} in ink](#{url_helpers.year_in_review_url(year, **url_options)}). " \
-        "Only you can see it, unless you share a card of it with a link of your own.",
-      "The whole community's year, with the top inks, brands, pens and colours and how FPC " \
-        "changed over the years: " \
-        "[FPC #{year} in ink](#{url_helpers.year_in_review_community_url(year, **url_options)})."
-    ]
+    "**[See your own #{year} in ink](#{url_helpers.year_in_review_url(year, **url_options)})** " \
+      "and share it with a link of your own."
   end
 
   def markdown(text)

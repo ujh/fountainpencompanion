@@ -1,6 +1,0 @@
-div class="fpc-yir__cards"
-  - shared = local_assigns.fetch(:shared, false)
-  - cards.each do |card|
-    article class="card fpc-yir-card" data-card=card["type"]
-      div class="card-body"
-        = render partial: year_in_review_card_partial(card), locals: { values: card["values"].to_h, cohort:, shared: }

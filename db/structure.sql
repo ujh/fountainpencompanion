@@ -1480,12 +1480,12 @@ CREATE TABLE public.year_in_reviews (
     profile character varying,
     data jsonb DEFAULT '{}'::jsonb NOT NULL,
     share_data jsonb DEFAULT '{}'::jsonb NOT NULL,
-    share_options jsonb DEFAULT '{"pen": true, "name": false}'::jsonb NOT NULL,
     share_token character varying,
     published_at timestamp(6) without time zone,
     generated_at timestamp(6) without time zone NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    share_images jsonb DEFAULT '{}'::jsonb NOT NULL
 );
 
 
@@ -3072,6 +3072,7 @@ ALTER TABLE ONLY public.collected_inks
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261218140000'),
 ('20261218130000'),
 ('20261218120000'),
 ('20261217120000'),

@@ -25,12 +25,11 @@ describe YearInReview::UpdateShare do
       published_at = recap.published_at
 
       travel 1.day do
-        update(published: "1", pen: "0")
+        update(published: "1")
       end
 
       expect(recap.share_token).to eq(token)
       expect(recap.published_at).to eq(published_at)
-      expect(recap.share_options["pen"]).to be(false)
     end
 
     it "clears the token and the publication time when unpublishing" do
@@ -57,13 +56,13 @@ describe YearInReview::UpdateShare do
       update(published: "1")
       token = recap.share_token
 
-      update(name: "1")
+      update(pen: "0", name: "0")
 
       expect(recap.share_token).to eq(token)
     end
 
     it "does not publish without being asked" do
-      update(pen: "1", name: "1")
+      update({})
 
       expect(recap.share_token).to be_nil
       expect(recap.published_at).to be_nil
@@ -79,46 +78,69 @@ describe YearInReview::UpdateShare do
     end
   end
 
-  describe "options" do
-    it "starts with the pen shown and the name hidden" do
-      expect(recap.share_options).to eq("pen" => true, "name" => false)
+  describe "share images" do
+    def refreshed
+      RefreshYearInReviewShareImages.jobs.map { |job| job["args"] }
     end
 
-    {
-      "1" => true,
-      "true" => true,
-      true => true,
-      "0" => false,
-      "false" => false,
-      false => false,
-      "" => false,
-      nil => false
-    }.each do |value, expected|
-      it "casts #{value.inspect} to #{expected}" do
-        update(pen: value, name: value)
+    it "renders them when publishing, not when publishing again" do
+      update(published: "1")
+      expect(refreshed).to eq([[recap.id]])
 
-        expect(recap.share_options).to eq("pen" => expected, "name" => expected)
-      end
+      update(published: "1")
+      expect(refreshed).to eq([[recap.id]])
     end
 
-    it "stores string keys and changes only the options given" do
-      update("name" => "1")
+    it "deletes them when sharing stops, through the job that sees the recap unpublished" do
+      update(published: "1")
+      recap.update!(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          }
+        }
+      )
+      Sidekiq::Worker.clear_all
 
-      expect(recap.share_options).to eq("pen" => true, "name" => true)
+      update(published: "0")
+
+      expect(refreshed).to eq([[recap.id]])
     end
 
-    it "ignores keys it does not know" do
-      update(pen: "0", admin: "1", rankings: "0")
+    it "deletes them when sharing stops, even when they were stored after the recap was loaded" do
+      update(published: "1")
+      Sidekiq::Worker.clear_all
+      loaded = YearInReview.find(recap.id)
+      YearInReview.where(id: recap.id).update_all(
+        share_images: {
+          "landscape" => {
+            "key" => "a.png",
+            "url" => "https://cdn/a.png"
+          }
+        }
+      )
 
-      expect(recap.share_options).to eq("pen" => false, "name" => false)
+      described_class.new(loaded, published: "0").perform
+
+      expect(refreshed).to eq([[recap.id]])
     end
 
-    it "accepts permitted controller params" do
-      params = ActionController::Parameters.new(pen: "0", name: "1").permit(:pen, :name)
+    it "renders nothing for a recap that is not published and has no images" do
+      update(published: "0")
 
-      update(params)
+      expect(refreshed).to be_empty
+    end
 
-      expect(recap.share_options).to eq("pen" => false, "name" => true)
+    it "renders nothing when nothing was saved" do
+      other = create(:year_in_review)
+      described_class.new(other, published: "1").perform
+      Sidekiq::Worker.clear_all
+      allow(SecureRandom).to receive(:base58).and_return(other.reload.share_token)
+
+      described_class.new(recap, published: "1").perform
+
+      expect(refreshed).to be_empty
     end
   end
 end

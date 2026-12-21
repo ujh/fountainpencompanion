@@ -18,15 +18,28 @@ module SharedYearInReviewsHelper
     "usage_days" => "writing days"
   }.freeze
 
-  YEAR_IN_REVIEW_SHARE_IMAGES = [
-    ["landscape", "image", 1200, 630],
-    ["story", "story image", 1080, 1920]
-  ].freeze
+  YEAR_IN_REVIEW_SHARE_BADGES = {
+    "reviews" => "Reviewer",
+    "catalogue" => "Catalogue editor",
+    "first_on_fpc" => "First on FPC",
+    "loves_and_reports" => "Helping hand",
+    "contributor" => "Community builder"
+  }.freeze
+
+  YEAR_IN_REVIEW_SVG_CHAR_WIDTH = 0.56
+
+  YEAR_IN_REVIEW_CAPYBARA = Rails.public_path.join("images/capybara/capybara_square,w_200.png")
+
+  YEAR_IN_REVIEW_SHARE_IMAGE_LABELS = { "landscape" => "image", "story" => "story image" }.freeze
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
+  YEAR_IN_REVIEW_SVG_WIDE = /[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\u3000-\u303F\uFF01-\uFF60]/
+  YEAR_IN_REVIEW_SVG_WORD_BREAK = %r{(?<=\p{Ll})(?=\p{Lu})|(?<=[-/])(?=.)}
+  YEAR_IN_REVIEW_SVG_LINE_HEIGHT = 1.2
 
-  def year_in_review_share_headline(share, limit: 3)
+  def year_in_review_share_headline(share, limit: 3, without: [])
     YEAR_IN_REVIEW_HEADLINE
+      .reject { |type, *| without.include?(type) }
       .filter_map do |type, key, one, many|
         count = share.card(type).to_h[key].to_i
         [number_with_delimiter(count), count == 1 ? one : many] if count.positive?
@@ -38,12 +51,6 @@ module SharedYearInReviewsHelper
     return "#{share.year} in ink, shared by #{share.name}" if share.name
 
     "#{share.year} in ink on Fountain Pen Companion"
-  end
-
-  def year_in_review_share_byline(share)
-    return "Shared by #{share.name}" if share.name
-
-    "Shared by a Fountain Pen Companion member"
   end
 
   def year_in_review_share_description(share)
@@ -69,22 +76,44 @@ module SharedYearInReviewsHelper
     }
   end
 
-  def year_in_review_share_version(share)
-    Digest::SHA256.hexdigest([share.data, share.name, share.favourite_pen].to_json).first(16)
-  end
-
-  def year_in_review_share_images(share, version)
-    recap = share.recap
-    YEAR_IN_REVIEW_SHARE_IMAGES.map do |size, label, width, height|
-      story = size == "story" ? size : nil
+  def year_in_review_share_images(recap)
+    YEAR_IN_REVIEW_SHARE_IMAGE_LABELS.map do |size, label|
       {
         label:,
-        width:,
-        height:,
-        src: shared_year_in_review_path(recap.share_token, format: :svg, size: story, v: version),
-        filename: ["fpc", recap.year, story].compact.join("-") + ".png"
+        src:
+          shared_year_in_review_path(
+            recap.share_token,
+            format: :png,
+            size: (size unless size == "landscape")
+          ),
+        filename: YearInReview::ShareImage.filename(recap.year, size)
       }
     end
+  end
+
+  def year_in_review_share_card_image(share)
+    image = YearInReview::ShareImage.new(share, size: "landscape")
+    stored = share.recap.share_image("landscape")
+    src =
+      if stored && stored["preview"] == image.digest
+        stored["url"]
+      else
+        "data:image/svg+xml;base64,#{Base64.strict_encode64(image.svg)}"
+      end
+    image_tag(
+      src,
+      alt: year_in_review_share_description(share),
+      width: YearInReview::ShareImage::SIZES.dig("landscape", :width),
+      height: YearInReview::ShareImage::SIZES.dig("landscape", :height),
+      class: "fpc-yir-share-image",
+      data: {
+        share: "image"
+      }
+    )
+  end
+
+  def year_in_review_share_og_image_url(recap)
+    recap.share_image("landscape")&.fetch("url") || year_in_review_og_image_url
   end
 
   def year_in_review_share_ink(share)
@@ -113,11 +142,142 @@ module SharedYearInReviewsHelper
     hexes.size > limit ? Array.new(limit) { |index| hexes[index * hexes.size / limit] } : hexes
   end
 
+  def year_in_review_share_tenure(share)
+    intro = share.card("intro").to_h
+    return "First year on FPC" if intro["new_member"] == true
+
+    since = intro["member_since"].to_i
+    year = intro["member_year"].to_i
+    "Member since #{since} · #{year.ordinalize} year on FPC" if since.positive? && year > 1
+  end
+
+  def year_in_review_share_added(share)
+    added = share.card("added").to_h
+    year_in_review_added(inks: added["inks"], pens: added["pens"])
+  end
+
+  def year_in_review_share_badges(share)
+    YEAR_IN_REVIEW_SHARE_BADGES.filter_map { |type, label| label if share.card(type) }
+  end
+
   def year_in_review_svg_text(text, length)
-    text.to_s.gsub(YEAR_IN_REVIEW_SVG_UNSAFE, "").squish.truncate(length)
+    year_in_review_svg_clean(text).truncate(length)
+  end
+
+  def year_in_review_svg_clean(text)
+    text.to_s.gsub(YEAR_IN_REVIEW_SVG_UNSAFE, "").squish
+  end
+
+  def year_in_review_svg_fit(text, width:, top:, bottom:, max_font:, min_font: 12)
+    text = year_in_review_svg_clean(text)
+    fit = nil
+    max_font.downto(min_font) do |font|
+      [false, true].each do |inside_words|
+        lines = year_in_review_svg_wrap(text, width.to_f / font, inside_words:)
+        fit = year_in_review_svg_place(lines, font, top)
+        return fit if fit[:lines].empty? || fit[:lines].last[:y] + (font * 0.25) <= bottom
+      end
+    end
+    room =
+      (
+        (bottom - (min_font * 0.25) - fit[:lines].first[:y]) /
+          (min_font * YEAR_IN_REVIEW_SVG_LINE_HEIGHT)
+      ).floor + 1
+    kept = fit[:lines].first(room)
+    kept.last[:text] = "#{kept.last[:text].chop.chop.chop}..." if fit[:lines].size > room
+    fit.merge(lines: kept)
+  end
+
+  def year_in_review_svg_wrap(text, ems, inside_words: false)
+    text
+      .split
+      .each_with_object([]) do |word, lines|
+        joined = lines.any? ? "#{lines.last} #{word}" : word
+        if lines.any? && year_in_review_svg_ems(joined) <= ems
+          lines[-1] = joined
+        elsif inside_words || year_in_review_svg_ems(word) > ems
+          year_in_review_svg_fill(lines, year_in_review_svg_word_pieces(word, ems), ems)
+        else
+          lines << word
+        end
+      end
+  end
+
+  def year_in_review_svg_ems(text)
+    text.each_char.sum do |char|
+      if char.match?(YEAR_IN_REVIEW_SVG_WIDE)
+        1.0
+      elsif char == " "
+        0.32
+      elsif char.match?(/\p{Lu}/)
+        0.72
+      elsif char.match?(/\d/)
+        0.65
+      else
+        0.6
+      end
+    end
+  end
+
+  def year_in_review_svg_badges(labels, x:, y:, width:, font_size:, rows:)
+    height = font_size * 2
+    gap = font_size
+    row = 0
+    left = x
+    labels.each_with_object([]) do |label, badges|
+      badge_width =
+        (label.length * font_size * YEAR_IN_REVIEW_SVG_CHAR_WIDTH + font_size * 2.1).round
+      if left + badge_width > x + width
+        row += 1
+        left = x
+      end
+      break badges if row >= rows
+
+      badges << { label:, x: left, y: y + row * (height + gap), width: badge_width, height: }
+      left += badge_width + gap
+    end
+  end
+
+  def self.capybara_data_uri
+    @capybara_data_uri ||=
+      "data:image/png;base64,#{Base64.strict_encode64(YEAR_IN_REVIEW_CAPYBARA.binread)}".freeze
+  end
+
+  def year_in_review_svg_capybara
+    SharedYearInReviewsHelper.capybara_data_uri
   end
 
   def year_in_review_svg_hex(hex)
     hex if hex.is_a?(String) && hex.match?(/\A#\h{6}\z/)
+  end
+
+  private
+
+  def year_in_review_svg_word_pieces(word, ems)
+    word
+      .split(YEAR_IN_REVIEW_SVG_WORD_BREAK)
+      .flat_map { |piece| year_in_review_svg_ems(piece) <= ems ? [piece] : piece.chars }
+  end
+
+  def year_in_review_svg_fill(lines, pieces, ems)
+    pieces.each_with_index do |piece, index|
+      joined = index.zero? && lines.any? ? "#{lines.last} #{piece}" : "#{lines.last}#{piece}"
+      if lines.any? && year_in_review_svg_ems(joined) <= ems
+        lines[-1] = joined
+      else
+        lines << piece
+      end
+    end
+  end
+
+  def year_in_review_svg_place(lines, font, top)
+    step = font * YEAR_IN_REVIEW_SVG_LINE_HEIGHT
+    {
+      font_size: font,
+      lines:
+        lines.each_with_index.map do |line, index|
+          { text: line, y: (top + (font * 0.8) + (index * step)).round }
+        end
+    }
   end
 end

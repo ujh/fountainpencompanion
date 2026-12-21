@@ -1,6 +1,33 @@
 class YearInReview::ShareCard
   attr_accessor :recap
 
+  def self.ink_ids(share_data)
+    sections = share_data.to_h["sections"]
+    return [] unless sections.is_a?(Hash)
+
+    ids = sections.values.flat_map { |cards| Array(cards).map { |card| card_ink_ids(card) } }
+    ids.flatten.select { |id| id.is_a?(Integer) }.uniq
+  end
+
+  def self.card_ink_ids(card)
+    card.is_a?(Hash) ? value_ink_ids(card["values"].to_h) : []
+  end
+
+  def self.value_ink_ids(value)
+    case value
+    when Hash
+      [
+        value["collected_ink_id"],
+        *Array(value["collected_ink_ids"]),
+        *value.except("collected_ink_id", "collected_ink_ids").values.flat_map { value_ink_ids(_1) }
+      ]
+    when Array
+      value.flat_map { |entry| value_ink_ids(entry) }
+    else
+      []
+    end
+  end
+
   def initialize(recap)
     self.recap = recap
   end
@@ -9,21 +36,13 @@ class YearInReview::ShareCard
 
   def cohort = recap.cohort
 
-  def show_pen? = recap.share_options.to_h.fetch("pen", true) == true
+  def name = recap.user.public_name
 
-  def show_name? = recap.share_options.to_h["name"] == true
-
-  def name
-    recap.user.public_name if show_name?
-  end
+  def avatar? = !recap.user.private?
 
   def favourite_pen
     pen = recap.share_data["favourite_pen"]
-    pen if show_pen? && pen.is_a?(Hash) && pen["name"].present?
-  end
-
-  def data
-    { "year" => year, "sections" => sections }
+    pen if pen.is_a?(Hash) && pen["name"].present?
   end
 
   def sections
@@ -114,7 +133,7 @@ class YearInReview::ShareCard
   def public_ink_ids
     @public_ink_ids ||=
       begin
-        ids = stored_sections.values.flatten.flat_map { |card| ink_ids(card["values"].to_h) }
+        ids = stored_sections.values.flatten.flat_map { |card| self.class.card_ink_ids(card) }
         ids = ids.select { |id| id.is_a?(Integer) }.uniq
         if ids.any?
           CollectedInk.where(id: ids, user_id: recap.user_id, private: false).pluck(:id).to_set
@@ -122,20 +141,5 @@ class YearInReview::ShareCard
           Set.new
         end
       end
-  end
-
-  def ink_ids(value)
-    case value
-    when Hash
-      [
-        value["collected_ink_id"],
-        *Array(value["collected_ink_ids"]),
-        *value.except("collected_ink_id", "collected_ink_ids").values.flat_map { ink_ids(_1) }
-      ]
-    when Array
-      value.flat_map { |entry| ink_ids(entry) }
-    else
-      []
-    end
   end
 end

@@ -10,7 +10,7 @@ class YearInReview::CommunityCard
 
   def svg
     ApplicationController.render(
-      template: "year_in_review_communities/card",
+      template: "year_in_reviews/community_card",
       formats: [:svg],
       layout: false,
       assigns: {

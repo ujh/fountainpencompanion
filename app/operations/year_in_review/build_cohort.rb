@@ -41,11 +41,7 @@ class YearInReview::BuildCohort
   end
 
   def community
-    YearInReview::Community
-      .new(window:, activity:)
-      .perform
-      .merge(trends: YearInReview::Trends.new(window:).perform)
-      .deep_stringify_keys
+    YearInReview::Community.new(window:, activity:).perform.deep_stringify_keys
   end
 
   def distributions

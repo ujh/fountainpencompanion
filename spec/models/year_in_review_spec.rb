@@ -1,6 +1,10 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe YearInReview do
+  include RSpec::Rails::MinitestAssertionAdapter
+  include ActiveRecord::Assertions::QueryAssertions
+
   it "is valid with a user, cohort, year and generation time" do
     expect(build(:year_in_review)).to be_valid
   end
@@ -59,12 +63,11 @@ describe YearInReview do
     expect { duplicate.save!(validate: false) }.to raise_error(ActiveRecord::RecordNotUnique)
   end
 
-  it "defaults to empty data, the pen shown and the name hidden on the share card" do
+  it "defaults to empty data, unshared" do
     year_in_review = create(:year_in_review).reload
 
     expect(year_in_review.data).to eq({})
     expect(year_in_review.share_data).to eq({})
-    expect(year_in_review.share_options).to eq("pen" => true, "name" => false)
     expect(year_in_review.share_token).to be_nil
     expect(year_in_review.published_at).to be_nil
   end
@@ -113,6 +116,99 @@ describe YearInReview do
     end
   end
 
+  describe "stored share images" do
+    def image(token, size)
+      {
+        "key" => "year-in-review/2026/share/#{token}-#{size}-0123456789abcdef.png",
+        "url" => "https://cdn.example.com/#{token}-#{size}.png"
+      }
+    end
+
+    it "are the images stored for the current link" do
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => image("Tok3n", "landscape"),
+            "story" => image("Tok3n", "story")
+          }
+        )
+
+      expect(recap.share_image("landscape")).to eq(image("Tok3n", "landscape"))
+      expect(recap.share_image("story")).to eq(image("Tok3n", "story"))
+      expect(recap).to be_share_images_ready
+    end
+
+    it "are not ready while a size is missing" do
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => image("Tok3n", "landscape")
+          }
+        )
+
+      expect(recap.share_image("story")).to be_nil
+      expect(recap).not_to be_share_images_ready
+    end
+
+    it "do not count without a URL" do
+      blank = image("Tok3n", "landscape").merge("url" => "")
+      recap =
+        build(
+          :year_in_review,
+          share_token: "Tok3n",
+          share_images: {
+            "landscape" => blank,
+            "story" => image("Tok3n", "story")
+          }
+        )
+
+      expect(recap.share_image("landscape")).to be_nil
+      expect(recap).not_to be_share_images_ready
+    end
+
+    it "do not count when stored for an earlier link, or once sharing stopped" do
+      stored = { "landscape" => image("Old", "landscape"), "story" => image("Old", "story") }
+
+      expect(
+        build(:year_in_review, share_token: "Tok3n", share_images: stored)
+      ).not_to be_share_images_ready
+      expect(
+        build(:year_in_review, share_token: nil, share_images: stored).share_image("landscape")
+      ).to be_nil
+    end
+
+    it "lists and deletes the stored files with their recaps" do
+      kept = create(:year_in_review, share_images: { "landscape" => image("Kept", "landscape") })
+      gone =
+        create(
+          :year_in_review,
+          share_images: {
+            "landscape" => image("Gone", "landscape"),
+            "story" => image("Gone", "story")
+          }
+        )
+      create(:year_in_review)
+
+      expect(described_class.share_image_keys).to contain_exactly(
+        *kept.share_images.values.pluck("key"),
+        *gone.share_images.values.pluck("key")
+      )
+
+      assert_queries_match(/FROM "year_in_reviews".* FOR UPDATE/, count: 1) do
+        described_class.where(id: gone.id).delete_with_share_images
+      end
+
+      expect(described_class.exists?(gone.id)).to be(false)
+      expect(DeleteSpacesObjects.jobs.sole["args"].sole).to match_array(
+        gone.share_images.values.pluck("key")
+      )
+    end
+  end
+
   describe ".find_shared!" do
     it "finds a recap by its token, with its cohort and member" do
       recap = create(:year_in_review, share_token: "abc")
@@ -137,28 +233,6 @@ describe YearInReview do
       create(:year_in_review)
 
       expect(described_class.released).to eq([released])
-    end
-  end
-
-  describe ".samples" do
-    it "returns the first members of each profile in each cohort by user id" do
-      cohort = create(:year_in_review_cohort)
-      other_cohort = create(:year_in_review_cohort)
-      p1 = Array.new(4) { create(:year_in_review, cohort:, profile: "P1") }
-      p2 = create(:year_in_review, cohort:, profile: "P2")
-      other = create(:year_in_review, cohort: other_cohort, profile: "P1")
-
-      samples = described_class.samples(per_profile: 3)
-
-      expect(
-        samples.map { |recap| [recap.year_in_review_cohort_id, recap.profile, recap.user_id] }
-      ).to eq(
-        [
-          *p1.map(&:user_id).sort.first(3).map { |id| [cohort.id, "P1", id] },
-          [cohort.id, "P2", p2.user_id],
-          [other_cohort.id, "P1", other.user_id]
-        ]
-      )
     end
   end
 end

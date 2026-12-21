@@ -1,37 +1,13 @@
 div class="fpc-yir"
   section class="fpc-yir__section fpc-yir-share-step" id="year-in-review-share" data-section="share"
-    h2 class="fpc-yir__section-title" Share your year
+    h2 class="fpc-yir__section-title" Your #{recap.year} in ink
+    div class="fpc-yir-share-step__preview" data-share="preview"
+      = year_in_review_share_card_image(share)
     p class="fpc-yir__section-note"
-      ' Publish a share card and anyone with its link can see it. It shows exactly the preview below:
-      ' your numbers, your public inks and their colours. Private inks never appear, and you can stop
-      | sharing at any time.
-    = form_with url: year_in_review_share_path(recap.year), method: :patch, scope: :share, class: "fpc-yir-share-step__form" do |form|
-      - pen = recap.share_data["favourite_pen"]
-      - if pen.is_a?(Hash) && pen["name"].present?
-        div class="form-check"
-          = form.check_box :pen, checked: share.show_pen?, class: "form-check-input"
-          = form.label :pen, class: "form-check-label" do
-            ' Show my favourite pen
-            span class="fpc-yir-card__aside" (#{pen["name"]})
-      div class="form-check"
-        = form.check_box :name, checked: share.show_name?, class: "form-check-input"
-        = form.label :name, class: "form-check-label" do
-          ' Show my name
-          span class="fpc-yir-card__aside" (#{recap.user.public_name})
-        - if recap.user.private?
-          div class="form-text"
-            ' Without a name on your
-            = link_to "account", account_path
-            |  you show up as Anonymous.
-      div class="fpc-yir-share-step__actions"
-        - if recap.share_token
-          = form.button "Save choices", class: "btn btn-primary", data: { share_action: "save" }
-        - else
-          = form.button "Publish", name: "share[published]", value: "1", class: "btn btn-primary", data: { share_action: "publish" }
-          = form.button "Update preview", class: "btn btn-outline-secondary", data: { share_action: "save" }
+      ' Share it and anyone with its link can see this image: your name, your numbers, your public inks
+      | and your favourite pen. Private inks never appear, and you can stop sharing at any time.
     - if recap.share_token
       - url = shared_year_in_review_url(recap.share_token)
-      - images = year_in_review_share_images(share, year_in_review_share_version(share))
       div class="fpc-yir-share-step__published" data-share="published"
         label class="form-label" for="year-in-review-share-url" Your share link
         div class="input-group"
@@ -39,23 +15,24 @@ div class="fpc-yir"
           button class="btn btn-outline-secondary" type="button" data-copy-target="year-in-review-share-url" Copy link
         ul class="fpc-yir-share-step__links" data-share="links"
           li= link_to "Open the share page", url
-          - images.each do |image|
-            li= link_to image[:label].upcase_first, image[:src]
           - year_in_review_share_links(share, url).each do |network, href|
             li= link_to "Share on #{network}", href, target: "_blank", rel: "noopener noreferrer", data: { network: network.downcase }
-        div class="fpc-yir-share-step__images" data-share="images" data-share-text=year_in_review_share_text(share) data-share-url=url hidden=true
-          - images.each do |image|
-            button class="btn btn-outline-primary" type="button" data-share-image="download" data-src=image[:src] data-width=image[:width] data-height=image[:height] data-filename=image[:filename]
-              | Download #{image[:label]}
-            button class="btn btn-outline-primary" type="button" data-share-image="share" data-src=image[:src] data-width=image[:width] data-height=image[:height] data-filename=image[:filename] hidden=true
-              | Share #{image[:label]}
-          p class="form-text w-100 mb-0" data-share-image-status="" role="status" aria-live="polite"
+        - if recap.share_images_ready?
+          div class="fpc-yir-share-step__images" data-share="images" data-share-text=year_in_review_share_text(share) data-share-url=url
+            - year_in_review_share_images(recap).each do |image|
+              a class="btn btn-outline-primary" href=image[:src] download=image[:filename] data-share-image="download"
+                | Download #{image[:label]}
+              button class="btn btn-outline-primary" type="button" data-share-image="share" data-src=image[:src] data-filename=image[:filename] hidden=true
+                | Share #{image[:label]}
+            p class="form-text w-100 mb-0" data-share-image-status="" role="status" aria-live="polite"
+        - else
+          p class="form-text" data-share="preparing" role="status"
+            | Your image is being prepared. Reload this page in a moment to download or share it.
         label class="form-label" for="year-in-review-share-text" For Mastodon and everywhere else
         div class="input-group"
           textarea class="form-control" id="year-in-review-share-text" rows="2" readonly=true = "#{year_in_review_share_text(share)} #{url}"
           button class="btn btn-outline-secondary" type="button" data-copy-target="year-in-review-share-text" Copy text
         = button_to "Stop sharing", year_in_review_share_path(recap.year), method: :delete, class: "btn btn-outline-danger", form_class: "fpc-yir-share-step__stop"
-    h3 class="fpc-yir-share-step__preview-title"
-      = recap.share_token ? "What others see" : "Preview: what others will see"
-    div class="fpc-yir-share-step__preview" data-share="preview"
-      = render "shared_year_in_reviews/card", share:
+    - else
+      = form_with url: year_in_review_share_path(recap.year), method: :patch, scope: :share, class: "fpc-yir-share-step__form" do |form|
+        = form.button "Share", name: "share[published]", value: "1", class: "btn btn-primary", data: { share_action: "publish" }

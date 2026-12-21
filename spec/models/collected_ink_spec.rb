@@ -1,4 +1,5 @@
 require "rails_helper"
+require "active_record/testing/query_assertions"
 
 describe CollectedInk do
   it "requires an associated user" do
@@ -26,6 +27,95 @@ describe CollectedInk do
     ink = create(:collected_ink)
     create_list(:currently_inked, 2, collected_ink: ink)
     expect { ink.destroy }.to change(CurrentlyInked, :count).by(-2)
+  end
+
+  describe "Year in Review share images" do
+    include YearInReviewRecapData
+    include RSpec::Rails::MinitestAssertionAdapter
+    include ActiveRecord::Assertions::QueryAssertions
+
+    let(:user) { create(:user) }
+    let(:ink) { create(:collected_ink, user:) }
+    let(:other_ink) { create(:collected_ink, user:) }
+
+    def share_data(*inks)
+      {
+        "sections" => {
+          "your_year" => [
+            recap_card(
+              "favourites",
+              "ink" => recap_ink("Shown", "collected_ink_id" => inks.first.id)
+            ),
+            recap_card(
+              "top_brand",
+              "brand" => "Diamine",
+              "collected_ink_id" => inks.first.id,
+              "collected_ink_ids" => inks.map(&:id)
+            )
+          ]
+        }
+      }
+    end
+
+    def refreshed
+      RefreshYearInReviewShareImages.jobs.map { |job| job["args"] }
+    end
+
+    let!(:published) do
+      create(:year_in_review, user:, share_token: "Tok3n", share_data: share_data(ink, other_ink))
+    end
+
+    before do
+      create(:year_in_review, user:, share_data: share_data(ink))
+      Sidekiq::Worker.clear_all
+    end
+
+    it "renders the images of published recaps showing the ink again once it is private" do
+      ink.update!(private: true)
+
+      expect(refreshed).to eq([[published.id]])
+    end
+
+    it "renders them again once it is public again" do
+      ink.update_columns(private: true)
+
+      ink.update!(private: false)
+
+      expect(refreshed).to eq([[published.id]])
+    end
+
+    it "renders them again once the ink is deleted" do
+      ink.destroy!
+
+      expect(refreshed).to eq([[published.id]])
+    end
+
+    it "finds the ink among a card's ink ids" do
+      other_ink.destroy!
+
+      expect(refreshed).to eq([[published.id]])
+    end
+
+    it "leaves them alone for an ink the share card does not show" do
+      create(:collected_ink, user:).update!(private: true)
+
+      expect(refreshed).to be_empty
+    end
+
+    it "leaves them alone for edits that do not change what the frozen share card shows" do
+      ink.update!(
+        ink_name: "Renamed",
+        brand_name: "Other",
+        color: "#000000",
+        archived_on: Date.current
+      )
+
+      expect(refreshed).to be_empty
+    end
+
+    it "checks the member's recaps with one query" do
+      assert_queries_match(/year_in_reviews/, count: 1) { ink.update!(private: true) }
+    end
   end
 
   describe "tags" do

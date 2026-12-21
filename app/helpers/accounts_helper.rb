@@ -8,7 +8,6 @@ module AccountsHelper
   end
 
   def profile_image_url(user, size:)
-    hash = Digest::MD5.hexdigest(user.email.downcase)
-    "https://www.gravatar.com/avatar/#{hash}.jpg?s=#{size}&d=identicon"
+    user.profile_image_url(size:)
   end
 end

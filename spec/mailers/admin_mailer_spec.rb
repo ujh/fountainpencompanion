@@ -23,6 +23,30 @@ describe AdminMailer do
     end
   end
 
+  describe "#year_in_review_blog_post" do
+    let(:blog_post) { create(:blog_post, title: "FPC 2025 in ink: the community's Year in Review") }
+    let(:cohort) { create(:year_in_review_cohort, :released, year: 2025, blog_post:) }
+    let(:mail) { described_class.year_in_review_blog_post(cohort) }
+
+    it "tells the admin address that the year's draft post is ready to publish" do
+      expect(mail.to).to eq(["hello@fountainpencompanion.com"])
+      expect(mail.subject).to eq("Year in Review 2025: the blog post is ready to publish")
+    end
+
+    it "links to the post's edit page and to the admin blog, where it is published" do
+      edit = "http://example.com/admins/blog_posts/#{blog_post.to_param}/edit"
+      index = "http://example.com/admins/blog_posts"
+
+      expect(mail.text_part.body.decoded).to include(
+        "\"FPC 2025 in ink: the community's Year in Review\"",
+        edit,
+        index
+      )
+      links = Nokogiri.HTML(mail.html_part.body.decoded).css("a").map { [_1.text, _1["href"]] }
+      expect(links.first(2)).to eq([["Read and edit it", edit], ["admin blog", index]])
+    end
+  end
+
   describe "#patreon_badges_to_deliver" do
     let(:user) do
       create(

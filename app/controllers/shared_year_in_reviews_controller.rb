@@ -9,8 +9,27 @@ class SharedYearInReviewsController < ApplicationController
       format.html
       format.svg do
         expires_in 5.minutes
-        render params[:size] == "story" ? "story" : "landscape", layout: false
+        render size, layout: false
       end
+      format.png { send_png(recap) }
     end
+  end
+
+  private
+
+  def size
+    YearInReview::ShareImage.size_for(params[:size])
+  end
+
+  def send_png(recap)
+    image = recap.share_image(size)
+    png = SpacesDownload.new(key: image["key"]).perform if image
+    raise ActiveRecord::RecordNotFound unless png
+
+    response.headers["Cache-Control"] = "private, no-store"
+    send_data png,
+              type: YearInReview::ShareImage::CONTENT_TYPE,
+              disposition: "attachment",
+              filename: YearInReview::ShareImage.filename(recap.year, size)
   end
 end

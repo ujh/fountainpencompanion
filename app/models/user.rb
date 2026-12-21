@@ -38,6 +38,11 @@ class User < ApplicationRecord
   validate :preferences_size, if: :preferences_changed?
 
   before_save :check_if_we_should_skip_confirmation
+  before_destroy :remember_year_in_review_share_image_keys, prepend: true
+  after_destroy_commit :delete_year_in_review_share_images
+  after_update_commit :refresh_year_in_review_share_images, if: :year_in_review_share_changed?
+
+  YEAR_IN_REVIEW_SHARE_ATTRIBUTES = %w[name email spam bot deletion_requested_at].freeze
 
   def self.active
     where.not(confirmed_at: nil)
@@ -163,6 +168,11 @@ class User < ApplicationRecord
     preferences.to_h["year_in_review_rankings"] != false
   end
 
+  def profile_image_url(size:)
+    hash = Digest::MD5.hexdigest(email.downcase)
+    "https://www.gravatar.com/avatar/#{hash}.jpg?s=#{size}&d=identicon"
+  end
+
   def collected_inks_for_select
     collected_inks.order("brand_name, line_name, ink_name")
   end
@@ -199,6 +209,27 @@ class User < ApplicationRecord
   end
 
   private
+
+  attr_accessor :year_in_review_share_image_keys
+
+  def remember_year_in_review_share_image_keys
+    self.year_in_review_share_image_keys = year_in_reviews.share_image_keys
+  end
+
+  def delete_year_in_review_share_images
+    keys = year_in_review_share_image_keys
+    DeleteSpacesObjects.perform_async(keys) if keys.present?
+  end
+
+  def year_in_review_share_changed?
+    YEAR_IN_REVIEW_SHARE_ATTRIBUTES.any? { |attribute| saved_change_to_attribute?(attribute) } ||
+      (attribute_before_last_save(:preferences).to_h["year_in_review_rankings"] != false) !=
+        year_in_review_rankings?
+  end
+
+  def refresh_year_in_review_share_images
+    YearInReview.refresh_share_images(year_in_reviews)
+  end
 
   def time_zone_valid
     return if time_zone.blank? || ActiveSupport::TimeZone[time_zone]

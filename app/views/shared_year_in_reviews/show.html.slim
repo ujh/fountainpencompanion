@@ -4,19 +4,25 @@
 = render "year_in_reviews/meta",
   title: year_in_review_share_title(@share),
   description: year_in_review_share_description(@share),
-  url: shared_year_in_review_url(@share.recap.share_token)
+  url: shared_year_in_review_url(@share.recap.share_token),
+  image: year_in_review_share_og_image_url(@share.recap),
+  image_alt: (year_in_review_share_description(@share) if @share.recap.share_image("landscape"))
 
 = render "year_in_reviews/unreleased_notice", cohort: @share.cohort
 div class="fpc-yir"
-  = render "shared_year_in_reviews/card", share: @share
+  = year_in_review_share_card_image(@share)
   div class="card fpc-yir-card fpc-yir-teaser mt-4" data-share="invitation"
     div class="card-body"
       h2 class="fpc-yir-card__title" Your own #{@share.year} in ink
       p
         ' Fountain Pen Companion keeps track of your inks, pens and fills, and builds a Year in Review
         | from them.
-      p class="mb-0"
-        = link_to "See the community's #{@share.year}", year_in_review_community_path(@share.year)
-        - unless user_signed_in?
-          '  or
-          = link_to "sign up", new_user_registration_path
+      - post = year_in_review_blog_post(@share.cohort)
+      - if post || !user_signed_in?
+        p class="mb-0"
+          - if post
+            = link_to "See the community's #{@share.year}", blog_path(post)
+          - unless user_signed_in?
+            - if post
+              '  or
+            = link_to (post ? "sign up" : "Sign up"), new_user_registration_path

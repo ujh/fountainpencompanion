@@ -6,13 +6,6 @@ describe YearInReview::FeatureUse do
   let(:user) { member }
   let(:other) { member }
 
-  let(:open_cluster) { create(:macro_cluster) }
-
-  def used_at_render?(check, member)
-    values = { "macro_cluster_id" => open_cluster.id }
-    member.class.where(id: member.id).pick(described_class.stale(check, member, values))
-  end
-
   uses = {
     "pens" => {
       use: ->(member) { old_pen(member) }
@@ -92,11 +85,6 @@ describe YearInReview::FeatureUse do
 
       it "finds the members who used it at generation" do
         expect(described_class.users(check, [user.id, other.id])).to eq(Set[user.id])
-      end
-
-      it "agrees at render" do
-        expect(used_at_render?(check, user)).to be(true)
-        expect(used_at_render?(check, other)).to be(false)
       end
     end
   end

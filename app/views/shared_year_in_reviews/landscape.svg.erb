@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <%
-  stats = year_in_review_share_headline(@share, limit: 3)
+  stats = year_in_review_share_headline(@share, limit: 3, without: %w[added])
   ink_label, ink = year_in_review_share_ink(@share)
   pen = @share.favourite_pen
-  rankings = year_in_review_share_rankings(@share).first(3)
+  rankings = year_in_review_share_rankings(@share).first(3) + year_in_review_share_added(@share)
   swatches = year_in_review_share_swatches(@share, 48)
+  avatar = @avatar if @share.avatar?
+  tenure = year_in_review_share_tenure(@share)
+  badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 64, y: 548, width: 850, font_size: 20, rows: 1)
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
   <title><%= year_in_review_svg_text(year_in_review_share_title(@share), 120) %></title>
@@ -15,8 +18,14 @@
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#1f2a44">
     <text x="64" y="96" font-size="26" fill="#6b5f4f">FOUNTAIN PEN COMPANION</text>
     <text x="64" y="176" font-family="Georgia, 'Times New Roman', serif" font-size="76" font-weight="700"><%= @share.year %> in ink</text>
-<% if @share.name -%>
-    <text x="64" y="226" font-size="30" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 40) %></text>
+<% if avatar -%>
+    <clipPath id="avatar"><circle cx="88" cy="216" r="24"/></clipPath>
+    <circle cx="88" cy="216" r="25" fill="#e8e1d4"/>
+    <image class="avatar" x="64" y="192" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
+<% end -%>
+    <text x="<%= avatar ? 124 : 64 %>" y="226" font-size="30" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 40) %></text>
+<% if tenure -%>
+    <text class="tenure" x="64" y="270" font-size="24" fill="#6b5f4f"><%= tenure %></text>
 <% end -%>
 <% rankings.each_with_index do |ranking, index| -%>
     <text x="1136" y="<%= 96 + index * 40 %>" font-size="26" font-weight="600" text-anchor="end" fill="#8a4b08"><%= ranking %></text>
@@ -29,16 +38,24 @@
 <% hex = year_in_review_svg_hex(ink["hex"]) -%>
 <% ink_x = hex ? 124 : 64 -%>
 <% if hex -%>
-    <circle cx="88" cy="488" r="24" fill="<%= hex %>" stroke="#1f2a44" stroke-opacity="0.2"/>
+    <circle cx="88" cy="470" r="24" fill="<%= hex %>" stroke="#1f2a44" stroke-opacity="0.2"/>
 <% end -%>
-    <text x="<%= ink_x %>" y="470" font-size="22" fill="#6b5f4f"><%= ink_label %></text>
-    <text x="<%= ink_x %>" y="506" font-size="32" font-weight="600"><%= year_in_review_svg_text(ink["name"], 28) %></text>
+    <text x="<%= ink_x %>" y="446" font-size="22" fill="#6b5f4f"><%= ink_label %></text>
+<% name = year_in_review_svg_fit(ink["name"], width: (pen ? 616 : 1136) - ink_x, top: 458, bottom: 530, max_font: 28) -%>
+<% name[:lines].each do |line| -%>
+    <text x="<%= ink_x %>" y="<%= line[:y] %>" font-size="<%= name[:font_size] %>" font-weight="600"><%= line[:text] %></text>
+<% end -%>
 <% end -%>
 <% if pen -%>
 <% pen_x = ink ? 640 : 64 -%>
-    <text x="<%= pen_x %>" y="470" font-size="22" fill="#6b5f4f">Favourite pen</text>
-    <text x="<%= pen_x %>" y="506" font-size="32" font-weight="600"><%= year_in_review_svg_text(pen["name"], ink ? 28 : 56) %></text>
+    <text x="<%= pen_x %>" y="446" font-size="22" fill="#6b5f4f">Favourite pen</text>
+<% name = year_in_review_svg_fit(pen["name"], width: 1136 - pen_x, top: 458, bottom: 530, max_font: 28) -%>
+<% name[:lines].each do |line| -%>
+    <text x="<%= pen_x %>" y="<%= line[:y] %>" font-size="<%= name[:font_size] %>" font-weight="600"><%= line[:text] %></text>
 <% end -%>
-    <text x="1136" y="590" font-size="26" text-anchor="end" fill="#6b5f4f">fpc.ink</text>
+<% end -%>
+<%= render "shared_year_in_reviews/badges", badges:, font_size: 20 %>
+    <image class="capybara" x="1040" y="518" width="100" height="100" href="<%= year_in_review_svg_capybara %>"/>
+    <text x="1030" y="590" font-size="26" text-anchor="end" fill="#6b5f4f">fpc.ink</text>
   </g>
 </svg>

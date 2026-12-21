@@ -1,5 +1,4 @@
 class YearInReview::Tips
-  SHOWN = 3
   MAX = 6
   TAGS_MIN_INKS = 20
   HIDDEN_COLUMNS_MIN_INKS = 20
@@ -10,15 +9,6 @@ class YearInReview::Tips
 
   Counts = Data.define(:inks, :active_inks, :pens, :active_pens, :fills, :fills_in_year)
 
-  Relevant =
-    Data.define(:tips) do
-      def shown = tips.first(SHOWN)
-
-      def more = tips.drop(SHOWN)
-
-      def empty_state? = tips.empty?
-    end
-
   attr_accessor :window, :user_ids
 
   def self.arrange(tips)
@@ -28,36 +18,6 @@ class YearInReview::Tips
       YearInReview::Tip::LANES.filter_map { |lane| by_lane.fetch(lane, [])[round] }
     end
   end
-
-  def self.still_relevant(user, stored)
-    tips = Array(stored).filter_map { |hash| YearInReview::Tip.from_stored(hash) }
-    stale = stale_tips(user, tips)
-    Relevant.new(tips: arrange(tips - stale))
-  end
-
-  def self.stale_tips(user, tips)
-    checked = tips.select { |tip| tip.check.present? }
-    unknown = checked.reject { |tip| YearInReview::FeatureUse.checks.include?(tip.check) }
-    by_attribute, by_query =
-      (checked - unknown).partition do |tip|
-        YearInReview::FeatureUse::ATTRIBUTE_CHECKS.key?(tip.check)
-      end
-    [
-      *unknown,
-      *by_attribute.select { |tip| YearInReview::FeatureUse.attribute_used?(tip.check, user) },
-      *stale_by_query(user, by_query)
-    ]
-  end
-
-  def self.stale_by_query(user, tips)
-    return [] if tips.empty?
-
-    nodes = tips.map { |tip| YearInReview::FeatureUse.stale(tip.check, user, tip.values) }
-    flags = Array.wrap(User.unscoped.where(id: user.id).pick(*nodes))
-    tips.zip(flags).select { |_tip, stale| stale != false }.map(&:first)
-  end
-
-  private_class_method :stale_tips, :stale_by_query
 
   def initialize(window:, user_ids: nil)
     self.window = window

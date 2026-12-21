@@ -87,12 +87,29 @@ describe GenerateYearInReviews do
       add_ink(kept)
       old_ink(gone)
       shared = create(:year_in_review, user: kept, cohort:, share_token: "kept-token")
-      stale = create(:year_in_review, user: gone, cohort:, share_token: "stale-token")
+      stale =
+        create(
+          :year_in_review,
+          user: gone,
+          cohort:,
+          share_token: "stale-token",
+          share_images: {
+            "landscape" => {
+              "key" => "a.png",
+              "url" => "https://cdn/a.png"
+            },
+            "story" => {
+              "key" => "b.png",
+              "url" => "https://cdn/b.png"
+            }
+          }
+        )
       other_year = create(:year_in_review, user: gone)
 
       generate
 
       expect(YearInReview.exists?(stale.id)).to be(false)
+      expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")
       expect(shared.reload.share_token).to eq("kept-token")
       expect(YearInReview.exists?(other_year.id)).to be(true)
       expect(enqueued_args).to eq([[cohort.id, kept.id]])
@@ -101,7 +118,7 @@ describe GenerateYearInReviews do
     it "keeps every recap when the cohort cannot be built" do
       old_ink(gone = member)
       stale = create(:year_in_review, user: gone, cohort:)
-      allow(YearInReview::Trends).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
+      allow(YearInReview::Community).to receive(:new).and_raise(ActiveRecord::StatementInvalid)
 
       expect { generate }.to raise_error(ActiveRecord::StatementInvalid)
 
@@ -130,20 +147,14 @@ describe GenerateYearInReviews do
     end
 
     it "keeps the cohort, its release and the members' share settings" do
+      objects = stub_spaces
       user = member
       add_ink(user)
       Sidekiq::Testing.inline! { generate }
       cohort = YearInReviewCohort.find_by!(year: 2026)
       cohort.update!(released_at: Time.utc(2026, 11, 14))
       recap = YearInReview.find_by!(user:)
-      recap.update!(
-        share_token: "token",
-        published_at: Time.utc(2026, 11, 14),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        }
-      )
+      recap.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
       add_pen(user, at: Time.utc(2026, 11, 20))
 
       Sidekiq::Testing.inline! { generate(at: Time.utc(2026, 12, 1, 12)) }
@@ -157,14 +168,12 @@ describe GenerateYearInReviews do
         id: recap.id,
         cohort:,
         share_token: "token",
-        published_at: Time.utc(2026, 11, 14),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        }
+        published_at: Time.utc(2026, 11, 14)
       )
       cards = YearInReview.sole.data["sections"].values.flatten
       expect(cards.find { |card| card["type"] == "added" }["values"]).to include("pens" => 1)
+      expect(YearInReview.sole.share_images.keys).to contain_exactly("landscape", "story", "run")
+      expect(objects.keys).to match_array(YearInReview.share_image_keys)
     end
   end
 end

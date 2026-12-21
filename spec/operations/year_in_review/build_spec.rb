@@ -108,17 +108,10 @@ describe YearInReview::Build do
       expect(recap.share_data).to include("schema_version" => 1, "year" => 2026)
     end
 
-    it "updates the member's recap on a second run and keeps the share settings" do
+    it "updates the member's recap on a second run and keeps it shared" do
       add_ink(user)
       first = recap_for
-      first.update!(
-        share_token: "token",
-        published_at: Time.utc(2027, 1, 7),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        }
-      )
+      first.update!(share_token: "token", published_at: Time.utc(2027, 1, 7))
       add_pen(user)
 
       second = travel_to(Time.utc(2027, 1, 8)) { recap_for }
@@ -127,10 +120,6 @@ describe YearInReview::Build do
       expect(second).to have_attributes(
         share_token: "token",
         published_at: Time.utc(2027, 1, 7),
-        share_options: {
-          "pen" => false,
-          "name" => true
-        },
         generated_at: Time.utc(2027, 1, 8)
       )
       expect(card(second, "added")).to eq(
@@ -177,23 +166,6 @@ describe YearInReview::Build do
       expect(attributes).to include(year: 2026, cohort:, profile: "P5")
       expect(attributes[:data]["sections"]["collection"].first["type"]).to eq("collection")
       expect(YearInReview.count).to eq(0)
-    end
-
-    it "previews an unsaved recap of the member" do
-      add_ink(user)
-
-      preview = described_class.new(user:, cohort:).preview
-
-      expect(preview).to be_new_record
-      expect(preview).to have_attributes(user:, cohort:, year: 2026, profile: "P5")
-      expect(preview.data["sections"]["collection"].first["type"]).to eq("collection")
-      expect(YearInReview.count).to eq(0)
-    end
-
-    it "previews nothing for a member without activity in the year" do
-      old_ink(user)
-
-      expect(described_class.new(user:, cohort:).preview).to be_nil
     end
 
     it "counts what happened up to the cohort's cutoff" do

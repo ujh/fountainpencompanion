@@ -1,9 +1,0 @@
-h3 class="fpc-yir-card__title" Pen & ink suggester
-- if shared
-  = render "year_in_reviews/stat", count: values["runs"], word: "time asked", plural: "times asked"
-  p class="mb-0" The suggester helped pick what to ink next.
-- else
-  = render "year_in_reviews/stat", count: values["runs"], word: "time you asked", plural: "times you asked"
-  p class="mb-0"
-    | The suggester helped you pick what to ink next. Here's hoping it found you some lovely
-    |  pairings!

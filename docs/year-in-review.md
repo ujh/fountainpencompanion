@@ -5,19 +5,19 @@ The data layer of a yearly recap for members. What exists so far:
 - the tables that will hold one frozen recap per member and one cohort row per year;
 - the rules that tell what members did from what the system did on their account;
 - the time window of a year, the population of members who get a recap, and their activity in the year;
-- the cohort row of a year: frozen ranking histograms, the numbers of the community page and their trends
-  over the years;
-- the recap of one member: the cards of the private page, the subset a share card may show, an activity
-  profile and the "Features to try" tips of the private page, with their check when the page is shown;
+- the cohort row of a year: frozen ranking histograms and the community's numbers;
+- the recap of one member: its stored cards, the subset a share card may show, an activity profile and
+  tips of features to try;
 - the generation run that builds the cohort and every member's recap, and the rollout job that generates
   and releases the previous year in January without anyone's help, or any past year when started by
   hand;
-- the member's private page, its release gate, and an admin preview of any member's recap;
-- the public community page of the year and the pages' link preview tags;
+- the member's private page (their share image and the share step) and its release gate;
+- the pages' link preview tags;
 - the community card (an SVG and a PNG of the community's year), stored in the DigitalOcean Spaces
   bucket, and the blog post that announces the year;
-- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image, and
-  downloads or shares it as a PNG;
+- sharing: a member publishes a share card with a revocable link, as a page and as an SVG image; a job
+  renders it as two PNGs (with the member's avatar), stores them in the
+  bucket and renders them again whenever what they show changes; the member downloads or shares them;
 - a preference that hides a member's ranking badges.
 
 ## Tables
@@ -31,7 +31,7 @@ The data layer of a yearly recap for members. What exists so far:
 | `released_at`   | Release gate: `NULL` until the year is released (`YearInReviewCohort.released`) |
 | `rules`         | The rules and thresholds the run used                                         |
 | `distributions` | Frozen histograms for the ranked metrics                                      |
-| `community`     | The numbers of the community page                                             |
+| `community`     | The community's numbers, for the community card and the blog post             |
 | `user_count`    | Number of members with a recap                                                |
 | `pending_user_ids` | Members of the latest generation run whose job has not finished yet; `{}` when done |
 | `community_image_url` | Public URL of the community card PNG, stored once by the announcement (Announcement below) |
@@ -46,12 +46,16 @@ the cohort's year (validated).
 | `profile`                    | Activity profile, for QA and sampling                                      |
 | `data`                       | The private recap                                                          |
 | `share_data`                 | The subset that the share card may show                                    |
-| `share_options`              | The member's share card choices, default `{"pen": true, "name": false}`; read with string keys |
 | `share_token`                | Token of the share link, unique, `NULL` while not published                |
 | `published_at`, `generated_at` | When the share link was published; when the recap was built             |
+| `share_images`               | The stored share card PNGs, `{"landscape" => {"key", "url", "preview"}, "story" => {...}, "run" => "<random>"}`; `{}` when none (Stored share images below) |
 
-`YearInReview.released` returns the recaps of released cohorts. Deleting an account deletes its recaps
-(`User has_many :year_in_reviews, dependent: :delete_all`); destroying a cohort deletes its recaps.
+`YearInReview.released` returns the recaps of released cohorts. Deleting an account or destroying a
+cohort deletes its recaps (`has_many :year_in_reviews, dependent: :delete_all`) and, once that is
+committed, enqueues the deletion of their stored share images. The keys are read with the recaps locked
+(`YearInReview.share_image_keys`, `SELECT ... FOR UPDATE`), so a run that stores images while they are
+deleted waits, then finds no row and deletes its own uploads; `YearInReview.delete_with_share_images`
+does the same in one transaction.
 
 ## System activity
 
@@ -192,8 +196,7 @@ ink before the cutoff. `members_since` next to `inks` counts each of those membe
 ## Cohort
 
 `YearInReview::BuildCohort.new(year:, cutoff_on: Time.now.utc.to_date).perform` builds the window, runs
-`Activity` for every eligible member once, adds the trends of every year, and writes the year's cohort
-row. It returns the cohort; `user_ids` then returns the eligible members.
+`Activity` for every eligible member once, and writes the year's cohort row. It returns the cohort; `user_ids` then returns the eligible members.
 `attributes` returns the same values without saving (for a dry run). A second run for the same year
 updates the same row (same id) and keeps `released_at`; other years are not touched.
 
@@ -204,7 +207,7 @@ updates the same row (same id) and keeps `released_at`; other years are not touc
 | `user_count`    | Eligible members (the population)                                                          |
 | `rules`         | Rule version, cutoff, population and system rules in words, thresholds, ranked metrics     |
 | `distributions` | Histograms of the ranked metrics                                                           |
-| `community`     | The community page numbers and their trends (below)                                        |
+| `community`     | The community's numbers (below)                                                            |
 
 Everything is frozen: data added, changed or deleted after the run changes nothing in the row until the
 next run.
@@ -233,13 +236,10 @@ JSON boolean (`BOOLEAN_PREFERENCE_KEYS`): `"0"`, `"false"` and `false` store `fa
 and `true` store `true`; blank or `null` removes the key (on); anything else is a 400. The JSON API
 takes the same values.
 
-Turned off, the rankings are hidden when shown, not removed: the private page (and the admin preview of
-that member) leaves out the rankings section and says "Your rankings are hidden" with a link back to
-the account page, and `ShareCard#sections` drops the `rankings` section, so the share page, the
-preview and both images have no badges. The stored recap keeps its ranking cards, so turning the
+Turned off, the rankings are hidden when shown, not removed: `ShareCard#sections` drops the `rankings`
+section, so the share page, the preview and both images have no badges (changing the choice renders the stored images again). The stored recap keeps its ranking cards, so turning the
 choice on again brings them back without a rebuild. Members who hid their badges stay in the
-histograms, which are built without looking at preferences. The rankings section of the private page links to
-the account page's checkbox (`/account#year-in-review-rankings`).
+histograms, which are built without looking at preferences.
 
 ### Community numbers
 
@@ -247,83 +247,38 @@ the account page's checkbox (`/account#year-in-review-rankings`).
 `Activity` rows and the `Population` events, so it counts the same members and leaves out the same
 system activity (automatic review submissions, edits without a member `whodunnit`, admin and rejected
 suggester runs). Counts include private inks. Everything that names or colours an ink, or derives from
-inks (top inks, breakout inks, colour families, brands, distinct inks filled), counts public inks
+inks (the ink lists, colour families, distinct inks filled), counts public inks
 (`private = false`) in micro clusters that are not ignored only. Contributors are never named.
 
 Privacy thresholds (`Community::THRESHOLDS`), applied when building, so nothing below them is stored:
 
 | Threshold         | Minimum                                                         |
 | ----------------- | --------------------------------------------------------------- |
-| `named_item`      | 20 distinct members behind a named ink, brand or pen model      |
+| `named_item`      | 20 distinct members behind a named ink                          |
 | `breakout_owners` | 25 distinct owners of a breakout ink                            |
 | `aggregate`       | 10 members behind any count or share; otherwise it is left out  |
-| `day_level`       | 50 members behind a day-level fact (fills on the 1st)           |
 
 | Key                      | Content                                                                                                         |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | `hero`                   | `active_members` (eligible), `fills`, `distinct_inks_filled` (public macro clusters)                            |
-| `numbers`                | `fills`, `usage_records`, `inks_added`, `pens_added`, `samples_finished`, `pens_rehomed`, `new_members`, each `{count, members}` |
-| `top_inks`               | Up to 10 inks by distinct members who filled them, then fills: `name`, `hex`, `macro_cluster_id`, `members`, `fills`; the first is the ink of the year |
-| `breakout_inks`          | Up to 10 inks first added to FPC in the window (oldest ink of a non-spam member in the cluster, private ones included), by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Three or more of one release line (brand and line, without a trailing `#NN`) fold into `{release_line, ink_count, owners, median_owners, hexes, first_added_on}` |
-| `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out); `swatches`: the 12 most filled inks |
-| `brands`                 | `top`: up to 10 brands by public fills (`share` of public clustered fills); `long_tail`: `share` of fills outside the 10 brands with the most owners before the year, and `brands_filled` |
-| `pens`                   | `top_models`: up to 10 pen models by members who filled them, among pens matched to a model; `model_coverage`: share of fills with a matched model |
-| `rhythm`                 | `fills` and `usage`: `busiest` weekday and `shares` per weekday; `first_of_month`: share of fills on the 1st      |
-| `built_by_the_community` | `review_submissions` (by people), `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `contributors`: members who submitted a review, edited the catalogue, loved a review or reported a problem (`Community.contributor?`); `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
-| `trends`                 | Year-over-year series from 2017 to the cohort year (see Trends below)                                           |
+| `numbers`                | `fills`, `inks_added`, `pens_added`, each `{count, members}`                                                    |
+| `breakout_inks`          | Up to 10 inks new to FPC in the window: added in it, and by fewer than `EARLIER_MEMBERS_OF_NEW_INK` (5) non-spam members before it (private ones included), so a stray early entry does not make a new ink old; `first_added_on` is its first addition in the window; by public owners in the base population up to the cutoff: `name`, `hex`, `macro_cluster_id`, `owners`, `first_added_on`. Every entry is a single ink, also when several inks of one release line are new |
+| `most_added_inks`        | Up to 10 inks by the members in the base population who added a public copy in the window (new inks included), at least `named_item` of them: `name`, `hex`, `macro_cluster_id`, `members` |
+| `rising_inks`            | Up to 10 inks not first added in the window (so never a breakout), added by at least `named_item` members, by how many more members added a public copy than in the same span of the year before (the window moved back one year), then members: `name`, `hex`, `macro_cluster_id`, `members`, `previous_members`. The gain is absolute, so a few members cannot turn a rare ink into the biggest climber |
+| `colours`                | `families`: share of public fills per colour family (`ColorProfile.from_hex` of the ink's colour, else its cluster colour; fills without one left out) |
+| `built_by_the_community` | `approved_reviews` (first submitted by people), `first_reviews_of_an_ink`, `first_on_fpc`, `loves_given`, `error_reports` as `{count, members}`; `contributors`: members who submitted a review, edited the catalogue, loved a review or reported a problem (`Community.contributor?`); `catalogue_edits`: `HumanEdits#totals` of eligible members, categories with at least 10 editors |
 
-Names, hexes and counts are stored as they were at the run. Ids are for links only: a page links an
-item only if it still exists. `YearInReviewCohort#existing_link_ids` collects every `macro_cluster_id`,
-`brand_cluster_id` and `pens_model_id` in `community` and returns the ones that still exist,
-`{"macro_cluster_id" => Set, ...}`, with one query.
-
-### Trends
-
-`YearInReview::Trends.new(window:).perform` computes `community["trends"]`: one value per year for every
-year from 2017 (the first year with members; fills dated 1970 or 2006 to 2016 are left out) up to the
-cohort year. Earlier years count in full (cutoff January 1 of the next year); the cohort year uses the
-cohort's cutoff. Each year runs `Population` with its own window, so each year has its own sign-up gate
-(a member who joined in 2024 and backdated a fill into 2023 is not counted in 2023) and leaves out the
-same system activity as the cohort year. The numbers are computed with today's data, so they are lower
-bounds: deleted accounts, inks and fills are gone, and paper trail versions exist only since mid-2023.
-All years together take about ten seconds on the production copy.
-
-| Key             | Content                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------- |
-| `years`         | The years of the series, from the first one with a value                                           |
-| `series`        | `{name => [value per year]}`; the names are below                                                  |
-| `colour_shares` | `[{family, shares: [share per year]}]`: `Community.colour_families` of each year (public fills in micro clusters that are not ignored), ordered by the cohort year's share |
-| `rising_colour` | The family whose share grew most from the year before to the cohort year: `family`, `share`, `previous_share`, `change`; absent when none grew |
-| `note`          | `"based on data still in FPC"`, for the page                                                       |
-
-| Series               | Count                                                                                      | Members behind it  |
-| -------------------- | ------------------------------------------------------------------------------------------ | ------------------ |
-| `members_active`     | Eligible members (`Population#perform`)                                                    | the same           |
-| `fills`              | Fills                                                                                      | members who filled |
-| `members_who_filled` | Members with a fill                                                                        | the same           |
-| `usage_records`      | Usage records                                                                              | writers            |
-| `usage_writers`      | Members with a usage record                                                                | the same           |
-| `brands_filled`      | Distinct brand clusters of public fills in micro clusters that are not ignored             | their fillers      |
-| `inks_added`         | Inks added                                                                                 | members who added  |
-| `pens_added`         | Pens added                                                                                 | members who added  |
-| `review_submissions` | Review submissions by people (`InkReviewSubmission.by_people`)                             | submitters         |
-| `approved_reviews`   | Approved reviews first submitted by people (`Activity.first_submissions_of_approved_reviews`) | submitters      |
-| `catalogue_edits`    | `HumanEdits` versions                                                                      | editors            |
-| `inks_first_on_fpc`  | Inks first added to FPC (`Activity.first_clustered_inks`), private ones included           | members who added  |
-
-In the cohort year every series equals the matching community number. A year's value is `nil` when fewer
-members than the `aggregate` threshold are behind it, and so is a colour family's share. A series or colour
-family with a value in at most one year is dropped, as are the leading years without any value.
+Names, hexes and counts are stored as they were at the run.
 
 ## Recap of a member
 
 `YearInReview::Build.new(user:, cohort:).perform` builds one member's recap for the cohort's year and
 saves it in one upsert on `(user_id, year)`, so two jobs for the same member cannot both insert a row: it
-updates the member's row for that year if there is one (same id; `share_token`, `published_at` and
-`share_options` stay as they are) and sets `cohort`, `profile`, `data`, `share_data` and
+updates the member's row for that year if there is one (same id; `share_token` and `published_at` stay
+as they are) and sets `cohort`, `profile`, `data`, `share_data` and
 `generated_at`. It returns the saved recap, or `nil` without saving anything when the member is not
-eligible. `attributes` returns the same values without saving (for a dry run), and `preview` an
-unsaved `YearInReview` with them (for the admin preview), both `nil` when the member is not eligible.
+eligible. `attributes` returns the same values without saving (for a dry run), `nil` when the member
+is not eligible.
 
 The build uses the cohort's cutoff (`Window.for_cohort`), runs `Activity` for the member alone
 (`user_ids: [user.id]`) and reads the member's inks, pens and fills with `YearInReview::Snapshot`. It
@@ -411,8 +366,8 @@ value, or `welcome` when the member has fewer than four content cards (every car
 
 ### Features to try
 
-`YearInReview::Tips.new(window:, user_ids:).perform` picks the tips of the private page's "Features to
-try" section: `{user_id => [tip]}`, up to six tips per member (`user_ids: nil` means every eligible
+`YearInReview::Tips.new(window:, user_ids:).perform` picks the tips stored with the recap in
+`data["discover"]` (no page shows them): `{user_id => [tip]}`, up to six tips per member (`user_ids: nil` means every eligible
 member; `Build` passes the member alone). It reads the member's current data, not the data at the cutoff,
 because a tip is about what the member can still try. `eligible` returns every tip a member qualifies for,
 before the cap. On the production copy it takes about 50 ms for one member and about 2 s for all 2,712
@@ -462,23 +417,6 @@ ideas". Each stored tip is `{"key", "lane", "values", "check"}`.
 filled in) and `links` (`label` and `path` from the route helpers). The values in `text` come from the
 member's data (pen and ink names), so templates must escape them.
 
-`YearInReview::Tips.still_relevant(user, data["discover"])` drops, when the page is shown, the tips
-whose feature the member used since, plus the community tips whose ink got a description or a review
-or no longer exists. It arranges the rest again and returns `tips`, `shown` (first three), `more` and
-`empty_state?` (no tips left, or none stored). The checks come from `YearInReview::FeatureUse`, the same
-definitions the generation uses: the public name, dashboard and column checks read the user record, and
-the others are EXISTS subqueries in one query, so six stored tips cost one query. Tips with a key or check
-this code no longer knows are dropped.
-
-## Generation
-
-Two Sidekiq workers on the `low` queue build a year:
-
-- `GenerateYearInReviews` (`perform(year)`, run inline by the rollout) runs `BuildCohort` with the
-  year's own cutoff (today's UTC date, at most January 1 of the next year), deletes the year's recaps of
-  members who are not in the eligible set any more, and then pushes one `GenerateYearInReviewForUser`
-  job per eligible member with `Sidekiq::Client.push_bulk`, 1,000 per call. It has no retries: a failed
-  run is started again by the rollout. When `BuildCohort` fails, nothing is deleted or enqueued.
 - `GenerateYearInReviewForUser.perform_async(cohort_id, user_id)` runs `Build` for the member and the
   cohort. It does nothing when the cohort is gone, and deletes the member's recap of that year when
   `Build` finds the member no longer eligible (for example marked as spam since the cohort was built).
@@ -486,8 +424,8 @@ Two Sidekiq workers on the `low` queue build a year:
   leave one row.
 
 Stale recaps are found by member, never by `generated_at`: a second run keeps the cohort's id and
-`released_at` and every eligible member's row with its `share_token`, `published_at` and
-`share_options`, and only replaces the built values.
+`released_at` and every eligible member's row with its `share_token` and `published_at`, and only
+replaces the built values.
 
 ### Tracking a run
 
@@ -516,8 +454,8 @@ A run by hand follows the table below like any other run, so it only generates a
 missing or was generated during the year. The 2025 cohort of the development copy covers the whole year
 and has no pending members (it was generated before the tracking existed), so
 `YearInReviewRollout.perform_async(2025)` alone releases and announces it at once without generating
-anything: the card goes to the local `spaces` bucket (see Image storage) and the post is published on
-the development blog, with unread statuses for every member once Sidekiq runs `AfterBlogPostPublished`.
+anything: the card goes to the local `spaces` bucket (see Image storage) and an unpublished post is
+created on the development blog, for the owner to publish from the admin blog.
 To try the generation, tracking and release on it, first move its cutoff into the year in a development
 console, which keeps its id and its members' share settings:
 
@@ -547,7 +485,7 @@ Each run does one of these with the year's cohort:
 | Not released, members pending, `generated_at` at least 3 days ago (`GRACE_PERIOD`) | Releases it and reports the number of pending members to Honeybadger (`YearInReviewUnfinished`) |
 | Not released, members pending, within the grace period  | Nothing                                                    |
 | Released (by this run or an earlier one), not announced | Announces it (`YearInReview::Announce`, see Announcement)  |
-| Released and announced (`YearInReviewCohort#announced?`: its blog post is published) | Nothing |
+| Released and announced (`YearInReviewCohort#announced?`: it has its blog post, published or not) | Nothing |
 
 Both releases go through the private `release` method (`YearInReviewCohort#release!`). `release!` sets
 `released_at` only while it is `NULL` and returns whether it did, so when two runs overlap only one of
@@ -560,7 +498,7 @@ same year in 15 minutes (`FOLLOW_UP_DELAY`, with the year as argument, also when
 it), so the release follows the last member job without waiting for the next day. It schedules no
 second check while one for the same year is already in Sidekiq's scheduled set. When the announcement
 raises (for example the upload fails), the run schedules the check and then fails, so Honeybadger sees
-the error and the year is tried again 15 minutes later, until the post is published. Once the year is
+the error and the year is tried again 15 minutes later, until the post is created. Once the year is
 announced, or on a daily run outside the window, nothing is scheduled. So the year is generated on
 January 2 at 05:00 and released and announced at the first check after every member job finished,
 usually within the hour; a year with failed member jobs is checked every 15 minutes until the grace
@@ -582,133 +520,61 @@ Nothing has to be started by hand. Things worth a look:
    DO_SPACES_SECRET=... -a fountainpencompanion`). Without them the announcement fails in production
    with `SpacesUpload::MissingCredentials` (every 15 minutes, in Honeybadger) and the year stays
    released but unannounced until they are set.
-3. Between the generation and the release, `/admins/year_in_reviews` (linked from the admin navigation)
-   shows the cohort's generation and release times and its pending members; its admin preview, which
-   works before the release, lets you spot-check a few recaps of each profile, and the community card
-   as an SVG.
+3. Once the year is released, the rollout creates the blog post with the community card, unpublished,
+   and emails hello@fountainpencompanion.com (`AdminMailer#year_in_review_blog_post`, with links to the
+   post's edit page and the admin blog): read it in the admin blog, edit it if needed and press Publish, which gives every active member an
+   unread status. Before the release, admins see their own `/year_in_review/:year` with a "Not
+   released yet" notice, and `YearInReviewCohort#pending_user_ids` (console) lists the members whose
+   job has not finished.
 4. A Honeybadger `YearInReviewUnfinished` notice means the year was released with members whose job
    failed: they get the "Not enough ink this year" page instead of their recap. The failed jobs are in
    Sidekiq's dead set.
 
 ## Private page
 
-`/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's recap of the year.
-It reads the stored cohort and recap, runs the tips' check (one query) and the share preview's ink
-check (one query when the share card names inks); it computes nothing else, so the page costs the same
-few queries whatever the recap holds.
+`/year_in_review/:year` (`YearInReviewsController#show`) shows the signed-in member's share image of the
+year and the share step (see Sharing): nothing else of the recap. It reads the stored cohort and recap
+and runs the share preview's ink check (one query when the share card names inks), so the page costs
+the same few queries whatever the recap holds.
 
 | Visitor                    | Before the release (`released_at` `NULL`) | After the release                        |
 | -------------------------- | ----------------------------------------- | ---------------------------------------- |
-| Logged out                 | 404                                       | Redirect to the community page           |
-| Member with a recap        | 404                                       | The recap                                |
-| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and a link to the community page; no tips |
+| Logged out                 | 404                                       | Redirect to the log-in page, then back   |
+| Member with a recap        | 404                                       | The share image and the share step       |
+| Member without a recap     | 404                                       | "Not enough ink this year" page with the community's `hero` numbers and, once it is published, a link to the year's blog post |
 | Admin                      | Like a member after the release, with a "Not released yet" notice | Like a member              |
 | Any year without a cohort  | 404                                       | 404                                      |
 
 `YearInReviewCohort#visible_to?(user)` is the gate: released, or the user is an admin. The
-`VisibleYearInReviewCohort` controller concern applies it to the private and the community page.
-
-The page renders `data` only; `share_data` is for the share card. It links to the community page
-above the recap. The sections come in a fixed order
-(`your_year`, `collection`, `contributions`, `rankings`; `YearInReviewsHelper::YEAR_IN_REVIEW_SECTIONS`),
-whatever order jsonb returns, and a section without cards is left out. Each card is rendered by the
-partial its `type` names in `YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS`
-(`app/views/year_in_reviews/cards/`); a type the allowlist does not know is skipped, so an old recap with a
-retired card still renders. Every card element carries `data-card` with its type.
-
-- Numbers are formatted with delimiters and words pluralised; values that are not stored are not
-  mentioned, so a page never says "0".
-- Everything members typed (ink, pen and brand names, the tips' text) is escaped by the templates.
-- Inks with `"private" => true` show a "private" badge ("Private ink: only its owner sees its name").
-- Swatches and the monthly bars of "Days with ink" are inline `style` attributes (the CSP allows inline
-  styles); a swatch whose colour is not a six-digit hex colour is left out.
-- Rankings read "Top 10% of FPC members who log fills" (or "who track writing days"), never a rank.
-
-"Features to try" follows the recap: `YearInReview::Tips.still_relevant(member, data["discover"])` drops
-what the member used since; the first three tips show, the rest sit in a "More ideas" disclosure
-(`<details>`, no JavaScript). With no tips left the section points at what's new (review loves and
-problem reports). The share step comes last (see Sharing). The styles live in
-`app/javascript/stylesheets/year_in_review.scss`.
-
-## Admin preview
-
-`/admins/year_in_reviews` lists every cohort (generation time, cutoff, release, eligible members,
-members whose job has not finished (`pending_user_ids`), recaps per profile) with up to three sample members per profile (`YearInReview.samples`, lowest user ids
-first), shown by id only. Each links to `/admins/year_in_reviews/:year/users/:user_id`, which renders
-that member's stored recap with the same partials in the application layout, released or not, without
-the member page's "Only you can see this page". For a member without a stored recap it builds one with
-`YearInReview::Build#preview` (unsaved; the one per-member aggregate on a web request, admins only), or
-says that the member is not eligible or had no activity in the year.
-
-Under each cohort's table the page shows the stored community image or, before the
-announcement stored one, a link to the community card SVG (`/year_in_review/:year/community.svg`, which
-admins can open before the release); and the blog post: its public page with the publication time once
-published, its admin edit page while it is not published yet, or "No blog post yet".
-
-## Community page
-
-`/year_in_review/:year/community` (`YearInReviewCommunitiesController#show`) is the public page of the
-community's year. It has the private page's release gate: before the release it is a 404 for everyone
-but admins (who see the "Not released yet" notice); after it anyone can see it, logged in or not.
-Logged-out visitors of `/year_in_review/:year` are redirected here after the release. Members get a
-link to their own recap, visitors a log-in and a sign-up link. For logged-out visitors the page stores
-`/year_in_review/:year` as Devise's return location, so logging in (from the page, the header or a
-magic link opened in the same browser) brings a member to their own recap.
-
-The page renders `cohort.community` only (string keys), in this order; a section, or a part of one,
-that is not stored is left out, so a section below its privacy threshold simply does not show and the
-page never says "0":
-
-| Section                  | From                                  | Shows                                                                     |
-| ------------------------ | ------------------------------------- | ------------------------------------------------------------------------- |
-| `hero`                   | `hero`                                | Active members, fills, distinct inks filled                               |
-| `numbers`                | `numbers`                             | Each count with the members behind it                                     |
-| `top_inks`               | `top_inks`                            | The first is the ink of the year (large swatch, members and fills), then the rest of the top 10 |
-| `breakout_inks`          | `breakout_inks`                       | Name and owners; a folded release line as its name, ink count, median owners ("about N each") and its swatches |
-| `colours`                | `colours`                             | Family shares as bars in a generic colour per family; the swatch strip of the most filled inks |
-| `brands`                 | `brands`                              | Top brands with their share of fills; the long tail share and brands filled |
-| `pens`                   | `pens`                                | Top models by members, labelled "among pens matched to a model" with `model_coverage` |
-| `rhythm`                 | `rhythm`                              | Busiest weekday and weekday shares for fills and usage; the 1st of the month |
-| `built_by_the_community` | `built_by_the_community`              | Counts only, never names                                                  |
-| `trends`                 | `trends`                              | One bar chart per series and per colour family, the rising colour        |
-
-- Shares are stored as fractions and shown as percentages with at most one decimal.
-- Names are escaped; swatches are inline `style` attributes and only six-digit hex colours are used.
-- Links to ink (`/inks/:id`), brand (`/brands/:id`) and pen model (`/pen_models/:id`) pages are shown
-  only for ids in `YearInReviewCohort#existing_link_ids`, called once per page (one query); a deleted
-  item keeps its name without a link.
-- Trends are plain CSS bars (no JavaScript, no chart library). A `nil` value is drawn as an empty,
-  dashed gap, not as zero; each chart has an `aria-label` with every year's value. Every trend is
-  labelled with `trends["note"]` ("based on data still in FPC"). Catalogue edits carry the caveat that
-  edits are only recorded since mid-2023, and inks new to FPC that the first years are inflated because
-  the catalogue was empty; the page shows no growth figures. Only the series named in
-  `YearInReviewCommunitiesHelper::YEAR_IN_REVIEW_TRENDS` are shown, in that order; the colour families
-  keep the stored order.
-
-On the production copy the 2025 page takes two queries (the cohort and the links) and about 50 ms.
-
-`/year_in_review/:year/community.svg` is the community card (see Community card), rendered from the
-stored cohort with the same release gate. It is answered with `Cache-Control: max-age=300, private`,
-and opening it does not become the page a logged-out visitor returns to after logging in. Formats other
-than HTML and SVG are a 404.
+`VisibleYearInReviewCohort` controller concern applies it to the private page and the share routes.
+The styles live in `app/javascript/stylesheets/year_in_review.scss`.
 
 ## Community card
 
 `YearInReview::CommunityCard.new(cohort)` draws the community's year as a 1200×630 card from
 `cohort.community` only, so it names no member: "FPC <year> in ink", the `hero` numbers (members busy
-with ink, fills, different inks filled; each only when stored and above zero), the ink of the year with
-its swatch, the leading colour family with its share of fills, a strip of the colour families as wide
-as their shares across the top (the page's generic family colours), and "fpc.ink".
+with ink, fills, different inks filled; each only when stored and above zero), the inks and pens added
+(`numbers`, `year_in_review_card_added`) and the leading colour family with its share of fills at the
+top right, three columns under the numbers, all counted by the members who added the ink to their
+collection (`year_in_review_card_highlights`, each ink at most once): "Best newcomer" (the first of
+`breakout_inks`), "Most added" (the first of
+`most_added_inks` that is not the newcomer) and "Biggest climber" (the first of `rising_inks` that is
+neither), shown in the order most added, climber, newcomer, each with a colour dot beside its label and its name fitted into its column
+(`year_in_review_svg_fit`, below), a strip of the colour families as wide
+as their shares across the top (a generic colour per family, `YEAR_IN_REVIEW_FAMILY_COLOURS`), and "fpc.ink" with the FPC capybara
+beside it, as on the share images (`year_in_review_svg_capybara`).
 
-- `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
-  `ApplicationController.render`), the same template the SVG route renders. Like the share images it
+- `svg` renders `year_in_reviews/community_card.svg.erb` (outside a request, through
+  `ApplicationController.render`). Like the share images it
   uses system font stacks, escapes text through ERB, removes characters XML does not allow and
-  truncates the ink name (`year_in_review_svg_text`), draws only six-digit hex colours and only known
+  fits the ink names into their columns (`year_in_review_svg_fit`), draws only six-digit hex colours and only known
   colour families, so it stays well-formed XML whatever a name holds.
 - `png` turns the SVG into a PNG with libvips (`ruby-vips`: `Vips::Image.svgload_buffer(svg)
   .pngsave_buffer`; librsvg draws the SVG and fontconfig finds the fonts). The production image installs
-  `libvips42t64` and `fonts-dejavu-core` in its final stage (`Dockerfile`), the development image has
-  libvips from its build stage, and CI's RSpec jobs install both packages. Without a font the text would
+  `libvips42t64`, `fonts-dejavu-core` and `fonts-noto-cjk` (for the Japanese, Chinese and Korean in
+  ink names; fontconfig falls back to it per character) in its final stage (`Dockerfile`), the
+  development image has libvips and both fonts from its build stage, and CI's RSpec jobs install libvips
+  and DejaVu (no spec draws CJK). Without a font the text would
   not be drawn: a spec compares the card with and without its text. `png` requires `vips` itself
   (the gem is `require: false`), so the eager-loaded web processes never load libvips; a spec
   (`spec/config/eager_load_spec.rb`) boots the app in a separate process and checks it.
@@ -727,13 +593,22 @@ value unless the environment overrides it:
 | Credentials | none (Fly secrets in production)                        | `DO_SPACES_KEY`, `DO_SPACES_SECRET` |
 
 `SpacesUpload.new(key:, body:, content_type:).perform` uploads the file `public-read` with the given
-content type and `Cache-Control: public, max-age=31536000, immutable`, and returns
+content type and `SpacesUpload::CACHE_CONTROL` (a long, immutable public cache), or with
+`max_age:` a public cache of that many seconds in the browser and at the CDN edge, and returns
 `<public URL>/<key>`. The client sends checksums only where S3 requires them, as Spaces does not
 accept every checksum newer AWS SDKs add. With an endpoint override it addresses the bucket in the path
 (`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
 `SpacesUpload::MissingCredentials`, in every environment. Like libvips, the AWS SDK (`aws-sdk-s3`,
 `require: false`) is loaded only when `SpacesUpload.default_client` builds a client, so the web
-processes do not load it; the same eager-load spec checks it.
+processes do not load it at boot; the same eager-load spec checks it. A web process loads it the first
+time it sends a stored share image (see Share page and images). `default_client(env, options)` passes
+further options to the client.
+
+`SpacesDelete.new(keys:).perform` deletes each object (`DeleteObject`, one request per key; deleting a
+missing object succeeds), and `SpacesDownload.new(key:).perform` reads one, or returns `nil` when it is
+gone. The download is made inside a web request, so its client gives up sooner
+(`SpacesDownload::TIMEOUTS`). The `DeleteSpacesObjects` job (queue `low`, retried by Sidekiq) runs `SpacesDelete`
+for a list of keys; every deletion of share images goes through it.
 
 In development `docker-compose up` starts a local S3 server in its place: the `spaces` service runs
 SeaweedFS (`chrislusf/seaweedfs`, `weed mini`, telemetry off) with its data in the `spaces_data`
@@ -755,21 +630,30 @@ production defaults like on CI.
 
 The community card's key is `year-in-review/<year>/community-<digest>.png`, the digest being the first
 16 hex characters of the PNG's SHA-256, so a different image gets a different name and the long cache
-never shows an old one.
+never shows an old one. Share card images are stored under
+`year-in-review/<year>/share/<share token>-<size>-<digest>-<run>.png` (Stored share images below).
+
+The specs stub the bucket with `SpacesHelpers#stub_spaces` (`spec/support/spaces_upload.rb`): an
+in-memory bucket behind a stubbed `Aws::S3::Client` that `SpacesUpload.default_client` returns, which
+keeps what is put, answers gets and forgets what is deleted. `stub_gravatar` stubs the Gravatar
+request with WebMock.
 
 ## Announcement
 
-A blog post announces the year once it is released; both pages are a 404 for members before, and there
-is no manual step. The rollout runs `YearInReview::Announce.new(cohort).perform` on a released cohort
-until `announced?`. Each part happens once, however often it runs:
+A blog post announces the year. The rollout runs `YearInReview::Announce.new(cohort).perform` on a
+released cohort until `announced?`, which leaves the post unpublished: the owner reads it, edits it if
+needed and publishes it with the admin blog's Publish button. Nothing waits for that: the release
+already opened the members' pages. Each part happens once, however often it runs:
 
 1. Without a stored `community_image_url` it renders the community card PNG, uploads it with
    `SpacesUpload` and stores the URL. Two overlapping runs upload the same file under the same key.
 2. Under a row lock on the cohort (`with_lock`) it creates the blog post and stores `blog_post_id` in
    the same transaction, unless the cohort already has a post: an overlapping run waits and then finds
    it.
-3. It publishes the post with `PublishBlogPost` unless it is published. If publishing failed, the next
-   run publishes the post it created before rather than creating another.
+3. When this run created the post, it emails the admin address (hello@fountainpencompanion.com) with
+   `AdminMailer.year_in_review_blog_post(cohort).deliver_later`: the post's title and links to its edit
+   page and to the admin blog, where it is published. A run that finds the post creates and mails
+   nothing.
 
 A stored image or post is never replaced, so the owner may edit the post in the admin blog; the post
 cannot be deleted while the cohort points to it: `BlogPost` has the cohort with
@@ -777,7 +661,7 @@ cannot be deleted while the cohort points to it: `BlogPost` has the cohort with
 was not deleted: Cannot delete record because a dependent year in review cohort exists" and keeps the
 post and its reading statuses.
 
-`PublishBlogPost.new(blog_post).perform` is also what the admin blog's Publish button runs: it sets
+`PublishBlogPost.new(blog_post).perform` is what the admin blog's Publish button runs: it sets
 `published_at` only while it is `NULL` (one `UPDATE`), and only then enqueues
 `AfterBlogPostPublished`, which gives every active member an unread status, so the blog's unread-post
 alert shows the post once. It returns whether it published; the admin page says "Blog post was already
@@ -785,12 +669,11 @@ published" otherwise. The `UPDATE` and the enqueue share one transaction, and th
 Redis before the transaction commits (the app does not use Sidekiq's `transactional_push!`), so a post
 is never published without its members being told:
 
-- If the process dies or Redis fails before the push, the transaction rolls back: the post stays
-  unpublished, the cohort is not `announced?`, and the next rollout run publishes it and enqueues the
-  job.
+- If the process dies or Redis fails before the push, the transaction rolls back and the post stays
+  unpublished; pressing Publish again publishes it and enqueues the job.
 - If it dies after the push but before the commit, members get statuses for a post that is still a
   draft. `User#unread` (the alert) lists statuses of published posts only, so they see nothing until
-  the next run publishes the post and enqueues the job again; `AfterBlogPostPublishedForUser` finds or
+  Publish runs again and enqueues the job again; `AfterBlogPostPublishedForUser` finds or
   creates the member's status, so nobody gets it twice and a status already read stays read.
 - The job may run before the commit is visible; it does not check `published_at`, so it tells members
   either way.
@@ -801,15 +684,19 @@ is never published without its members being told:
 - title "FPC <year> in ink: the community's Year in Review";
 - a short intro first, as the unread banner (`layouts/_main`), the post's `og:description` and the RSS
   feed cut their excerpt from the start of the body;
-- the community card after it, `![title](image URL)`, so `BlogPost#first_image` makes it the blog
-  post's `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
-- the `hero` sentence of the community page, the ink of the year and the rest of the top
-  five with the members who filled them, the leading colour family, the "Built by the community" counts
-  with the catalogue edits total;
-- links to `/year_in_review/:year` ("see your <year> in ink", which takes each member to their own
-  recap and its share step) and `/year_in_review/:year/community`, as absolute URLs on the
-  `action_mailer` host (`www.fountainpencompanion.com` in production), over https where the app forces
-  SSL.
+- right after it, in bold, the link to `/year_in_review/:year` ("See your own <year> in ink", which takes
+  each member to their own image and its share button), as an absolute URL on the `action_mailer` host
+  (`www.fountainpencompanion.com` in production), over https where the app forces SSL;
+- the community card, `![title](image URL)`, so `BlogPost#first_image` makes it the blog post's
+  `og:image`, and `BlogPostFormatter` keeps it (the CDN is not one of the app's hosts);
+- the `hero` sentence and the inks and pens added;
+- "Inks of the year": the top five of each of the image's three measures, all counting the members who
+  added the ink to their collection: "Most added" (`most_added_inks`), "Biggest climbers" (`rising_inks`,
+  with the members the year before and this year) and "Best newcomers" (`breakout_inks`, with
+  their owners);
+- "Colours": the leading colour family, and the colour strip explained when the post has the image;
+- "Built by the community": the counts (reviews added to ink pages, not review submissions) with the
+  catalogue edits total.
 
 Ink names are escaped for Markdown, so a name shows as typed and cannot add links, emphasis or HTML
 (`BlogPostFormatter` sanitises the HTML anyway). A section without stored numbers is left out.
@@ -819,17 +706,17 @@ uploading it to the local S3 server about 0.1 s.
 
 ## Link previews
 
-Both pages set Open Graph and Twitter tags through `content_for :head` (`year_in_reviews/_meta`):
+The private page, the page without a recap and the share page set Open Graph and Twitter tags through `content_for :head` (`year_in_reviews/_meta`):
 `og:title`, `og:description`, `og:url`, `og:image` (an absolute URL, 1200×630) and
-`twitter:card=summary_large_image`. The community page's description has the `hero` numbers and the
-ink of the year. The private page and the page without a recap share one generic description, with no
-member data.
+`twitter:card=summary_large_image`. The private page and the page without a recap share one generic
+description, with no member data.
 
-The share page has its own description (see Sharing).
+The share page has its own description and image (see Sharing).
 
-`og:image` of the community page is the year's community card once the announcement stored it
-(`community_image_url`, `year_in_review_community_og_image_url`). Before that, and on every other page,
-it is the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),
+`og:image` of the private page and the page without a recap is the year's
+community card once the announcement stored it (`community_image_url`,
+`year_in_review_community_og_image_url`). Before that, and on a share page without stored images, it is
+the same static image: `public/images/year_in_review/community.png` (`year_in_review_og_image_url`),
 so a new year needs no new image. The PNG is built from `community.svg` next to it (title, subtitle and a strip of generic colour
 swatches; no year, no data) with ImageMagick on macOS. ImageMagick's own SVG renderer finds no fonts by
 name, so the command passes the font file:
@@ -842,43 +729,37 @@ magick -font "/System/Library/Fonts/Supplemental/Georgia Bold.ttf" community.svg
 ## Sharing
 
 A member can publish a share card of their recap. It shows `share_data` only (see Share data), never
-`data`, with the member's choices applied when it is shown, so changing a choice needs no rebuild.
+`data`, always with the member's public name and favourite pen.
 
-### Publishing and choices
+### Publishing
 
-`YearInReview::UpdateShare.new(recap, params).perform` saves the member's choices and returns whether it
-saved. `params` may hold:
-
-| Key         | Effect                                                                                       |
-| ----------- | -------------------------------------------------------------------------------------------- |
-| `pen`       | Show the favourite pen (`share_options["pen"]`, on by default)                               |
-| `name`      | Show the member's name (`share_options["name"]`, off by default)                             |
-| `published` | True: publish, unless published already; false: stop sharing. Left out: no change            |
-
-Form values (`"1"`, `"0"`, `"true"`, `"false"`, blank) are cast to booleans and stored with string
-keys; other keys are ignored. Publishing sets `share_token` to `SecureRandom.base58(24)` and
+`YearInReview::UpdateShare.new(recap, params).perform` publishes or stops sharing and returns whether it
+saved. `params["published"]` true (`"1"`, `"true"`) publishes, unless published already; false stops
+sharing; left out, nothing changes. Publishing sets `share_token` to `SecureRandom.base58(24)` and
 `published_at` to now; a recap that is already published keeps its token. Stopping clears both, so the
-old link stops working at once, and publishing again issues a new token.
+old link stops working at once, and publishing again issues a new token. When the token changed it
+enqueues `RefreshYearInReviewShareImages`, which renders the images for the new link or, once sharing
+stopped, deletes them (Stored share images below).
 
-`PATCH /year_in_review/:year/share` (choices and publishing) and `DELETE /year_in_review/:year/share`
-(stop sharing) go to `YearInReviewSharesController`. They change only the signed-in member's own recap
-of that year (a `share` parameter that is not a set of choices changes nothing), have the private
-page's release gate (404 before the release except for admins, 404
-without a recap), send logged-out visitors to the log-in page and redirect back to the share step.
+`PATCH /year_in_review/:year/share` (publishing) and `DELETE /year_in_review/:year/share` (stop sharing)
+go to `YearInReviewSharesController`. They change only the signed-in member's own recap of that year (a
+`share` parameter that is not a set of fields changes nothing), have the private page's release gate
+(404 before the release except for admins, 404 without a recap), send logged-out visitors to the log-in
+page and redirect back to the share step.
 
-The share step at the end of the private page has the two choices (the pen choice only when the member
-has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
-page), a Publish button, and a preview rendered by the same partial and the same privacy check as the
-public page, so the preview is exactly what others see. Once published it shows the link with a copy
-button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), links to the
-page and both image sizes, plain share links to X (`twitter.com/intent/tweet`), Bluesky
+The share step is the private page: a preview of the landscape image, the same `<img>` as on the share
+page (`year_in_review_share_card_image`, below), what sharing shows, and a Share button. Once published
+it shows the link with a copy
+button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), a link to the
+page, the stored images (Downloading and sharing the images below), plain share links to X (`twitter.com/intent/tweet`), Bluesky
 (`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
 and anywhere else, and a "Stop sharing" button. The share text is "My <year> in ink on Fountain Pen
 Companion" with the first two headline numbers; it never names an ink.
 
 ### What a share card shows
 
-`YearInReview::ShareCard.new(recap)` is what the share page, the image and the preview render:
+`YearInReview::ShareCard.new(recap)` is what the share image, its preview and the share page's link
+preview tags are built from:
 
 - `sections`: the cards of `share_data`, with every named or coloured ink field checked again. All ink
   ids in the cards are looked up with one query (`CollectedInk.where(id:, user_id:, private: false)`),
@@ -899,67 +780,161 @@ Companion" with the first two headline numbers; it never names an ink.
   include private inks anyway. An ink made private
   later can still be part of a colour family's share; that tells nothing about which ink it was, so the
   swatches, the only per-ink colour values, are what is checked.
-- pens are named only in `favourite_pen`, and only while `share_options["pen"]` is on; pen fields in
-  other cards (`favourites` `pen`, the top pairing's `pen`, a pen as the oldest item,
-  `pens_in_community`) are dropped even if stored. A pen deleted after the build keeps its stored name
-  until the member turns the pen off.
-- `name`: `User#public_name` ("Anonymous" without a name) only while `share_options["name"]` is on.
+- pens are named only in `favourite_pen`; pen fields in other cards (`favourites` `pen`, the top
+  pairing's `pen`, a pen as the oldest item, `pens_in_community`) are dropped even if stored. A pen
+  deleted after the build keeps its stored name until the recap is built again.
+- `name`: `User#public_name` ("Anonymous" without a name).
 
 ### Share page and images
 
 `GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
-the app answers, `fpc.ink` included) renders the share card with the private page's card partials
-(`year_in_review_sections` and `year_in_review_card_partial`), not the private page's `_recap`: no
-"Only you can see this page" note and no tips. The cards get `shared: true` (through
-`year_in_reviews/_cards`), and so does `year_in_review_sections(data, shared: true)`: the private page
-speaks to the member ("Your collection", "You added 9 reviews… Thank you!"), while the share card
-describes the year without addressing whoever reads it ("The collection", "Added 9 reviews…"). The
-preview in the share step uses the same wording. The page heading is "<year> in ink". It is a 404 when the token is unknown or no longer
+the app answers, `fpc.ink` included) shows the landscape share image (`year_in_review_share_card_image`). It is the stored PNG (with the avatar) while
+that PNG shows the current share card, and the SVG as a `data:` URI (without the avatar) otherwise:
+before the PNG is stored, and between a change and the PNG rendered for it. Each stored image keeps
+`preview`, the digest of its SVG without the avatar (`ShareImage#preview_digest`), and the page
+compares it with the digest of the SVG it renders. Its alt text is the link preview description. The page heading
+is "<year> in ink". It is a 404 when the token is unknown or no longer
 published, when the owner is marked as spam or as a bot or has asked for their account to be deleted
 (the members the population leaves out), and before the year's release (admins can see it, with
 the "Not released yet" notice). The page has `<meta name="robots" content="noindex">` and an
 `X-Robots-Tag: noindex` header, and link preview tags through `year_in_reviews/_meta`: the title names
 the member only when they chose to, the description has up to three headline numbers (days with ink,
 fills, different inks, writing days, then collection and contribution counts; never an ink name), and
-`og:image` is the year's static image. It reads the recap with its cohort and member in one query and
+`og:image` is the stored landscape PNG of the current link (its CDN URL,
+`year_in_review_share_og_image_url`) with the description as its `og:image:alt`, or the static image
+with the community alt text while none is stored. It reads the recap with its cohort and member in one query and
 checks the inks with a second one.
 
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
-the landscape size). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
+the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
 `ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
-chosen, up to three or four headline numbers, the ranking badges, the favourite ink with its swatch,
-the favourite pen when chosen, and a strip of palette swatches. Text uses system font stacks (no web
-fonts) and goes through ERB escaping; characters XML does not allow are removed and long names are
-truncated (`SharedYearInReviewsHelper#year_in_review_svg_text`), and only six-digit hex colours are
+chosen, how long the member has been on FPC ("Member since 2017 · 9th year on FPC", or "First year on
+FPC", from the `intro` card; `year_in_review_share_tenure`) under the name or in its place, up to three
+or four headline numbers (without the inks added, and the story leaves out the
+numbers that would run into the favourite ink), the ranking badges, the inks and pens the member added
+("12 inks added", `year_in_review_share_added`) beside them, a badge for each kind of contribution without its numbers
+(`SharedYearInReviewsHelper::YEAR_IN_REVIEW_SHARE_BADGES`: "Reviewer", "Catalogue editor", "First on
+FPC", "Helping hand", "Community builder", each a pill with a tilted crown on its top left corner,
+`shared_year_in_reviews/_badges.svg.erb`; what does not fit the row is left out), the favourite ink
+with its swatch, the favourite pen when chosen, a strip of palette swatches along the top, and the FPC
+capybara (`public/images/capybara/capybara_square,w_200.png`, embedded as a `data:` URI by
+`year_in_review_svg_capybara`, so the PNG needs no other file). Text
+uses system font stacks (no web fonts) and goes through ERB escaping; characters XML does not allow are
+removed, ink and pen names are shown in full (`year_in_review_svg_fit`, below), other long text is truncated (`year_in_review_svg_text`), and only
+six-digit hex colours are
 drawn, so the image stays well-formed XML whatever members typed. The response is `image/svg+xml` with
 `Cache-Control: max-age=300, private`, so a link that was stopped stops showing within five minutes even
-where a browser kept a copy.
+where a browser kept a copy. The SVG route never has the avatar: only the stored PNGs do.
 
-### PNG export
+`year_in_review_svg_fit(text, width:, top:, bottom:, max_font:)` fits a name into its box: from the
+largest size down, one pixel at a time, it wraps the name at spaces, then also inside words (at a
+capital after a lowercase letter, TheCoffee·MonsterzCo, or after a hyphen or slash) where that keeps it
+larger, and takes the first size at which every line fits. A word wider than the box breaks at those
+points, then between letters. Widths are estimated per character (`year_in_review_svg_ems`: capitals,
+digits and spaces apart, CJK characters a full em), slightly on the wide side. Only a name that does
+not fit at the smallest size (12 px; over about 230 characters in a community card column, longer than
+any ink in the catalogue) is cut.
 
-The share step of a published card has "Download image", "Download story image" and, where the
-browser can share files, "Share image" and "Share story image" buttons
-(`app/javascript/src/year-in-review-share-image.js`, set up from `application.js`; no inline
-JavaScript, as the CSP allows scripts from the app's own origin and nonces only). The buttons sit in a
-`[data-share=images]` block rendered `hidden` and shown by the script, so without JavaScript the plain
-SVG links stay the only images. Each button carries the SVG's same-origin URL, its size and the file
-name (`fpc-<year>.png`, `fpc-<year>-story.png`) from `SharedYearInReviewsHelper#year_in_review_share_images`.
-The URL, like the share step's plain image links, has a `v` parameter
-(`year_in_review_share_version`): a digest of what the image shows (the share card's sections after
-redaction, the name and the pen). A changed choice, name or ranking preference, or an ink that was made
-private or deleted, changes it, so the image is not answered from the five-minute browser cache.
+`GET /y/:token.png` (`?size=story` as above) sends the stored PNG of that size through the app: the
+controller reads it from the bucket with `SpacesDownload` and answers with `send_data` as an attachment
+named `fpc-<year>.png` or `fpc-<year>-story.png`, with `Cache-Control: private, no-store` and the same
+404 rules as the page. It is also a 404 while no image is stored for the current link
+(`YearInReview#share_image` accepts only a key with `/share/<current token>-`, so images of an earlier
+link never count) and when the file is gone from the bucket. Serving the bytes from the app's own
+origin is what lets `<a download>` name the file (browsers ignore it for other origins) and lets the
+share button `fetch` the file (the CSP's `connect-src` allows only the app's origin).
 
-The script loads the SVG into an `Image` (the CSP's `img-src` allows the app's origin), draws it on a
-canvas of the image's size (1200×630 or 1080×1920) and exports a PNG with `canvas.toBlob`. A download
-clicks a temporary `<a download>` with an object URL (a navigation, which `img-src` does not govern;
-`blob:` URLs are never shown as images) and frees the URL ten seconds later. Sharing hands
-`navigator.share` a `File` built from the blob with the share text and link; it never `fetch`es a
-`data:` URL (`connect-src` would block it). The share buttons show only when `navigator.canShare`
-accepts a PNG file. Browsers allow `navigator.share` only right after a click, so with sharing
-available both PNGs are rendered when the page loads and the click shares at once. If the browser
-turns the actual file down, the image is downloaded instead; a cancelled share sheet says nothing, and
-other failures show a message under the buttons. Each PNG is rendered once per page view; a failed
-render is retried on the next click.
+### Stored share images
 
-The images use system fonts only, so a PNG looks like the SVG does in that browser.
+The share card images are rendered on the server and stored in the bucket, never in a web request.
+`RefreshYearInReviewShareImages.perform_async(recap_id)` (queue `low`) runs
+`YearInReview::StoreShareImages.new(recap).perform`, which renders from the recap's current state, so
+duplicate jobs are harmless:
 
+- For a recap that is published and whose owner is listed (`YearInReview#publicly_shared?`: not spam,
+  not a bot, no deletion request; the release does not matter), it renders both sizes with
+  `YearInReview::ShareImage`: the share SVG templates through `ApplicationController.render`, from
+  `YearInReview::ShareCard`, so every rule of What a share card shows applies, then libvips turns each
+  SVG into a PNG (`png` requires `vips` itself, like the community card). The key is
+  `year-in-review/<year>/share/<share token>-<size>-<digest>-<run>.png`, the digest being the first 16
+  hex characters of the SHA-256 of the SVG and the run a random value new for every run. A size whose
+  stored key has the same token and digest is neither rasterised nor uploaded again; the others are
+  uploaded with `SpacesUpload`.
+- For any other recap (sharing stopped, owner marked as spam or a bot, deletion requested), the result
+  is no images.
+
+It then stores the result in `share_images` with one `UPDATE` that applies only while `share_images`
+still holds what it read and, when it rendered, the token is still the one it rendered for and the
+owner is still listed. A rendered result always carries a new random `run`, so every run that renders
+writes the row even when the images are unchanged: a run that read an older state (the name on, an ink
+still public) and finishes after a newer run then no longer matches, instead of storing what the member
+has since hidden. If the `UPDATE` applies, it enqueues `DeleteSpacesObjects` for the stored files that
+are no longer used, so the old files are deleted only after the new ones are stored. If the recap
+changed meanwhile, it leaves what is stored, deletes the files it uploaded, and the job enqueues
+itself again to render from the newer state, up to `RefreshYearInReviewShareImages::MAX_ATTEMPTS`
+runs; after the last one it reports `YearInReviewShareImagesNotStored` to Honeybadger and stops. A recap that is not shared and has
+nothing stored is left alone.
+
+As every run uploads under names of its own, no two runs upload the same file: a pending
+`DeleteSpacesObjects` job, or a run that deletes its own uploads after its `UPDATE` did not apply, never
+removes a file that another run stores. A run keeps a stored file only while the row still holds it,
+which the `UPDATE` checks.
+
+#### The avatar
+
+When the member has a public name (`ShareCard#avatar?`: the member is not Anonymous), `YearInReview::ShareAvatar` fetches their Gravatar on the server
+(`User#profile_image_url(size: ShareAvatar::SIZE)`, `d=identicon`, which `AccountsHelper#profile_image_url`
+uses too), waiting at most `OPEN_TIMEOUT` to connect and `READ_TIMEOUT` to read, and reading at most
+`MAX_BYTES`. It keeps only PNG or JPEG
+bytes (by their signature, not by the address or the content type) and returns them as a
+`data:image/png;base64,...` (or `image/jpeg`) URI, which the templates draw in a circle left of
+"by <name>". librsvg draws `data:` images and does not load other addresses. A failed, slow, oversized
+or non-image answer gives `nil`, and the card is drawn without the avatar. The Gravatar address and the
+email hash never reach any output: only the image's pixels end up in the PNG, and the page, the SVG
+route and `og:image` never have them.
+
+#### When the images are rendered again
+
+| Change | Where | What runs |
+| ------ | ----- | --------- |
+| Publishing, publishing again (a new token, so new files) | `UpdateShare` | `RefreshYearInReviewShareImages` |
+| Stopping sharing | `UpdateShare` | `RefreshYearInReviewShareImages`, which deletes the files and clears `share_images` |
+| The member's name, email (the avatar), spam or bot flag, deletion request, or ranking choice changes | `User` `after_update_commit` | `RefreshYearInReviewShareImages` for each published recap of the member (one query) |
+| An expired deletion request is cleared (`update_all`, no callbacks) | `CleanUp` | `RefreshYearInReviewShareImages` for each published recap of those members |
+| An ink is made private or public, or deleted | `CollectedInk` `after_commit` | `RefreshYearInReviewShareImages` for each published recap of the member whose `share_data` refers to the ink (`ShareCard.ink_ids`, one query on the member's recaps) |
+| A recap is built again | `GenerateYearInReviewForUser` | `RefreshYearInReviewShareImages` when the recap is published |
+| A recap is deleted by the generation (member no longer eligible) | `GenerateYearInReviews`, `GenerateYearInReviewForUser` | `DeleteSpacesObjects` for its files (`YearInReview.delete_with_share_images`) |
+| The account is deleted | `User` `before_destroy` and `after_destroy_commit` | `DeleteSpacesObjects` for the files of every recap of the member |
+
+Renaming an ink, changing its brand or colour, or archiving it renders nothing: the share card shows
+the name, brand and colour frozen in `share_data` when the recap was built, so its images would not
+change.
+
+Until the job ran, the share step, the share page's `og:image` and the PNG download keep the images of
+the previous state (a few seconds with Sidekiq running).
+
+Share images are uploaded with `max_age: YearInReview::ShareImage::MAX_AGE` (five minutes) instead of
+the long cache: `Cache-Control: public, max-age=300` for browsers, and the `max-age` custom metadata
+that sets the CDN's edge cache TTL for that file (the CDN ignores `Cache-Control` and otherwise uses the
+endpoint's TTL). A deleted file can be served from the CDN or a browser cache for up to five minutes.
+The names cannot be guessed (they hold the 24-character share token and a digest), and nothing links
+to them once they are replaced or deleted.
+
+### Downloading and sharing the images
+
+While both stored images of the current link are there (`YearInReview#share_images_ready?`), the
+share step of a published card shows a "Download image" and a "Download story image" link to
+`/y/:token.png` and `/y/:token.png?size=story` with a `download` attribute (`fpc-<year>.png`,
+`fpc-<year>-story.png`; `SharedYearInReviewsHelper#year_in_review_share_images`). They are plain links,
+so downloading needs no JavaScript. Until then it says "Your image is being prepared. Reload this page
+in a moment to download or share it." instead, which is also what it says right after publishing again.
+
+Where the browser can share files, `app/javascript/src/year-in-review-share-image.js` (set up from
+`application.js`; no inline JavaScript, as the CSP allows scripts from the app's own origin and nonces
+only) shows a "Share image" and a "Share story image" button next to them. Browsers allow
+`navigator.share` only right after a click, so the script `fetch`es both PNGs from the same-origin
+route when the page loads, and a click hands `navigator.share` a `File` built from the PNG with the
+share text and link. The buttons show only when `navigator.canShare` accepts a PNG file. If the
+browser turns the actual file down, the image is downloaded through a temporary `<a download>` to the
+same route instead; a cancelled share sheet says nothing, and other failures (also a PNG that did not
+load, which is fetched again on the next click) show a message under the buttons.

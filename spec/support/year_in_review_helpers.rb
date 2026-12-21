@@ -62,4 +62,19 @@ module YearInReviewHelpers
       **attributes
     )
   end
+
+  def share_card_image(html)
+    Nokogiri.HTML(html).at_css("img[data-share='image']")
+  end
+
+  def share_card_svg(html)
+    src = share_card_image(html)["src"]
+    Base64.strict_decode64(src.delete_prefix("data:image/svg+xml;base64,")).force_encoding(
+      Encoding::UTF_8
+    )
+  end
+
+  def share_card_svg_text(html)
+    Nokogiri.XML(share_card_svg(html), &:strict).xpath("//text()").map(&:text).join(" ").squish
+  end
 end

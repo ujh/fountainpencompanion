@@ -25,36 +25,66 @@ describe GenerateYearInReviewForUser do
       year: 2026,
       profile: "P5",
       share_token: nil,
-      published_at: nil,
-      share_options: {
-        "pen" => true,
-        "name" => false
-      }
+      published_at: nil
     )
   end
 
-  it "builds the recap once when the job runs twice and keeps the share settings" do
+  it "builds the recap once when the job runs twice and keeps it shared" do
     add_ink(user)
     generate
-    YearInReview.sole.update!(
-      share_token: "token",
-      published_at: Time.utc(2026, 11, 14),
-      share_options: {
-        "pen" => false,
-        "name" => true
-      }
-    )
+    YearInReview.sole.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
 
     generate
 
     expect(YearInReview.sole).to have_attributes(
       share_token: "token",
-      published_at: Time.utc(2026, 11, 14),
-      share_options: {
-        "pen" => false,
-        "name" => true
+      published_at: Time.utc(2026, 11, 14)
+    )
+  end
+
+  it "renders the share images of a published recap again from the new share data" do
+    add_ink(user)
+    generate
+    recap = YearInReview.sole
+    recap.update!(share_token: "token", published_at: Time.utc(2026, 11, 14))
+
+    generate
+
+    expect(RefreshYearInReviewShareImages.jobs.map { _1["args"] }).to eq([[recap.id]])
+  end
+
+  it "renders no share images for a recap that is not published" do
+    add_ink(user)
+
+    generate
+    generate
+
+    expect(RefreshYearInReviewShareImages.jobs).to be_empty
+  end
+
+  it "deletes the share images with the recap of a member who is no longer eligible" do
+    add_ink(user)
+    generate
+    YearInReview.sole.update!(
+      share_token: "token",
+      share_images: {
+        "landscape" => {
+          "key" => "a.png",
+          "url" => "https://cdn/a.png"
+        },
+        "story" => {
+          "key" => "b.png",
+          "url" => "https://cdn/b.png"
+        }
       }
     )
+    user.update!(spam: true)
+    Sidekiq::Worker.clear_all
+
+    generate
+
+    expect(YearInReview.count).to eq(0)
+    expect(DeleteSpacesObjects.jobs.sole["args"].sole).to contain_exactly("a.png", "b.png")
   end
 
   it "does nothing when the member or the cohort no longer exists" do

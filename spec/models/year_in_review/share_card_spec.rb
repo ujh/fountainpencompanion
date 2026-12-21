@@ -87,7 +87,7 @@ describe YearInReview::ShareCard do
   def types(share)
     share
       .sections
-      .values_at(*YearInReviewsHelper::YEAR_IN_REVIEW_SECTIONS.keys)
+      .values_at("your_year", "collection", "contributions", "rankings")
       .compact
       .flatten
       .map { |entry| entry["type"] }
@@ -97,7 +97,6 @@ describe YearInReview::ShareCard do
     share = described_class.new(recap_with)
 
     expect(share.sections).to eq(share_sections)
-    expect(share.data).to eq("year" => share.year, "sections" => share_sections)
   end
 
   describe "inks that are no longer public" do
@@ -123,7 +122,7 @@ describe YearInReview::ShareCard do
           )
           expect(card(share, "milestone")).to eq("count" => 100)
           expect(card(share, "first_on_fpc")).to eq("inks" => 2)
-          share_json = share.data.to_json
+          share_json = share.sections.to_json
           expect(share_json).not_to include("collected_ink_id", "Brand Co", "#f25957", "#123456")
         end
       end
@@ -182,7 +181,7 @@ describe YearInReview::ShareCard do
           share = redacted(->(all) { change.call(all["last_brand"]) })
 
           expect(types(share)).not_to include("top_brand")
-          expect(share.data.to_json).not_to include("Brand Co")
+          expect(share.sections.to_json).not_to include("Brand Co")
         end
       end
 
@@ -252,7 +251,7 @@ describe YearInReview::ShareCard do
       share = described_class.new(recap_with)
 
       assert_queries_match(/collected_inks/, count: 1) { share.sections }
-      assert_queries_match(/collected_inks/, count: 0) { share.data }
+      assert_queries_match(/collected_inks/, count: 0) { share.sections }
     end
 
     it "does not query without inks" do
@@ -264,15 +263,8 @@ describe YearInReview::ShareCard do
   end
 
   describe "pens" do
-    it "shows the favourite pen by default" do
+    it "shows the favourite pen" do
       expect(described_class.new(recap_with).favourite_pen).to include("name" => "Lamy Safari")
-    end
-
-    it "hides the favourite pen when the member turned it off" do
-      share = described_class.new(recap_with(share_options: { "pen" => false, "name" => false }))
-
-      expect(share.show_pen?).to be(false)
-      expect(share.favourite_pen).to be_nil
     end
 
     it "has no favourite pen when the member has none" do
@@ -310,7 +302,7 @@ describe YearInReview::ShareCard do
 
       share = described_class.new(recap_with(sections:))
 
-      expect(share.data.to_json).not_to include(
+      expect(share.sections.to_json).not_to include(
         "Busiest Pen",
         "Pairing Pen",
         "Old Pen",
@@ -321,24 +313,19 @@ describe YearInReview::ShareCard do
   end
 
   describe "name" do
-    it "hides the name by default" do
+    it "shows the public name, with the avatar" do
       share = described_class.new(recap_with)
 
-      expect(share.show_name?).to be(false)
-      expect(share.name).to be_nil
-    end
-
-    it "shows the public name when the member turned it on" do
-      share = described_class.new(recap_with(share_options: { "pen" => true, "name" => true }))
-
       expect(share.name).to eq("Ink Fan")
+      expect(share.avatar?).to be(true)
     end
 
-    it "shows Anonymous for members without a name" do
+    it "shows Anonymous for members without a name, without an avatar" do
       user.update!(name: "")
-      share = described_class.new(recap_with(share_options: { "pen" => true, "name" => true }))
+      share = described_class.new(recap_with)
 
       expect(share.name).to eq("Anonymous")
+      expect(share.avatar?).to be(false)
     end
   end
 

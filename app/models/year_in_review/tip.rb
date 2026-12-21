@@ -188,12 +188,6 @@ class YearInReview::Tip
     new(key:, lane: definition[:lane], values: values.stringify_keys, check: definition[:check])
   end
 
-  def self.from_stored(hash)
-    return unless DEFINITIONS.key?(hash["key"])
-
-    new(key: hash["key"], lane: hash["lane"], values: hash["values"] || {}, check: hash["check"])
-  end
-
   def initialize(key:, lane:, values:, check:)
     self.key = key
     self.lane = lane

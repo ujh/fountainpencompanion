@@ -14,6 +14,43 @@ describe CleanUp do
         described_class.new.perform
         expect(user.reload.deletion_requested_at).to be_present
       end
+
+      it "renders the share images of the published recaps again, as they are shared again" do
+        user = create(:user, deletion_requested_at: 25.hours.ago)
+        published = create(:year_in_review, user:, share_token: "Tok3n")
+        create(:year_in_review, user:, cohort: create(:year_in_review_cohort, year: 2024))
+        create(
+          :year_in_review,
+          share_token: "Oth3r",
+          user: create(:user, deletion_requested_at: 1.hour.ago)
+        )
+
+        described_class.new.perform
+
+        expect(RefreshYearInReviewShareImages.jobs.map { _1["args"] }).to eq([[published.id]])
+      end
+
+      it "clears only the requests whose share images it renders again" do
+        create(:user, deletion_requested_at: 25.hours.ago)
+        late = nil
+        allow(User).to receive(:where).and_call_original
+        allow(User).to receive(:where).with(
+          "deletion_requested_at < ?",
+          anything
+        ).and_wrap_original do |original, *args|
+          original
+            .call(*args)
+            .tap do |relation|
+              allow(relation).to receive(:ids).and_wrap_original do |ids|
+                ids.call.tap { late = create(:user, deletion_requested_at: 25.hours.ago) }
+              end
+            end
+        end
+
+        described_class.new.perform
+
+        expect(late.reload.deletion_requested_at).to be_present
+      end
     end
 
     describe "remove_orphaned_macro_clusters" do

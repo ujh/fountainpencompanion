@@ -46,16 +46,6 @@ class YearInReview::FeatureUse
 
     def attribute_used?(check, user) = ATTRIBUTE_CHECKS.fetch(check).call(user)
 
-    def stale(check, user, values)
-      relation, user_id = usage(check)
-      used = Arel::Nodes::Exists.new(relation.where(user_id.eq(user.id)).select(Arel.sql("1")).arel)
-      open_cluster = CLUSTER_CHECKS[check]
-      return used unless open_cluster
-
-      cluster = open_cluster.call.where(id: values["macro_cluster_id"]).select(Arel.sql("1")).arel
-      Arel::Nodes::Grouping.new(used.or(Arel::Nodes::Not.new(Arel::Nodes::Exists.new(cluster))))
-    end
-
     private
 
     def usage(check)

@@ -57,7 +57,6 @@ describe YearInReview::BuildCohort do
         "named_item" => 20,
         "breakout_owners" => 25,
         "aggregate" => 10,
-        "day_level" => 50,
         "distribution" => 50
       },
       "ranked_metrics" => %w[fills distinct_inks_filled usage_days],
@@ -65,7 +64,7 @@ describe YearInReview::BuildCohort do
     )
   end
 
-  it "stores the community numbers of the run with the trends of every year" do
+  it "stores the community numbers of the run" do
     user = member
     add_ink(user, at: Time.utc(2025, 6, 1))
     add_ink(user)
@@ -75,63 +74,10 @@ describe YearInReview::BuildCohort do
         window:,
         activity: YearInReview::Activity.new(window:).perform
       ).perform
-    trends = YearInReview::Trends.new(window:).perform
 
     community = build_cohort.reload.community
 
-    expect(community).to eq(expected.merge(trends:).deep_stringify_keys.as_json)
-  end
-
-  it "stores the trends with string keys up to the cohort year" do
-    stub_const(
-      "YearInReview::Community::THRESHOLDS",
-      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
-    )
-    user = member
-    add_ink(user, at: Time.utc(2024, 6, 1))
-    add_ink(user, at: Time.utc(2025, 6, 1))
-    add_ink(user)
-
-    trends = build_cohort(year: 2025).reload.community["trends"]
-
-    expect(trends).to eq(
-      "years" => [2024, 2025],
-      "series" => {
-        "members_active" => [1, 1],
-        "inks_added" => [1, 1]
-      },
-      "colour_shares" => [],
-      "note" => "based on data still in FPC"
-    )
-  end
-
-  it "keeps the colour shares in the order of the cohort year's share" do
-    stub_const(
-      "YearInReview::Community::THRESHOLDS",
-      YearInReview::Community::THRESHOLDS.merge(aggregate: 1)
-    )
-    user = member
-    pen = add_pen(user, at: Time.utc(2025, 1, 1))
-    { "#1b75d9" => [1, 1], "#9a1c76" => [1, 3] }.each do |color, counts|
-      ink =
-        add_ink(
-          user,
-          at: Time.utc(2025, 1, 1),
-          color:,
-          micro_cluster: create(:micro_cluster, macro_cluster: create(:macro_cluster))
-        )
-      [2025, 2026].zip(counts)
-        .each { |year, count| count.times { fill(user, on: Date.new(year, 6, 1), ink:, pen:) } }
-    end
-
-    trends = build_cohort.reload.community["trends"]
-
-    expect(trends["colour_shares"]).to eq(
-      [
-        { "family" => "purple", "shares" => [0.5, 0.75] },
-        { "family" => "blue", "shares" => [0.5, 0.25] }
-      ]
-    )
+    expect(community).to eq(expected.deep_stringify_keys.as_json)
   end
 
   describe "re-running" do
@@ -234,21 +180,26 @@ describe YearInReview::BuildCohort do
       stub_const("YearInReview::BuildCohort::DISTRIBUTION_MIN_PEOPLE", 2)
       stub_const(
         "YearInReview::Community::THRESHOLDS",
-        { named_item: 2, breakout_owners: 2, aggregate: 2, day_level: 2 }
+        { named_item: 2, breakout_owners: 2, aggregate: 2 }
       )
       cluster = create(:macro_cluster, manual_ink_name: "Frozen")
-      fillers = Array.new(3) { member }
-      fillers.each do |user|
-        ink = old_ink(user, micro_cluster: create(:micro_cluster, macro_cluster: cluster))
+      adders = Array.new(3) { member }
+      adders.each do |user|
+        ink =
+          add_ink(
+            user,
+            at: Time.utc(2026, 6, 1),
+            micro_cluster: create(:micro_cluster, macro_cluster: cluster)
+          )
         fill(user, on: Date.new(2026, 6, 1), ink:)
       end
       cohort = build_cohort.reload
       community = cohort.community
       distributions = cohort.distributions
-      expect(community["top_inks"].first["name"]).to include("Frozen")
+      expect(community["most_added_inks"].first["name"]).to include("Frozen")
 
       cluster.update!(manual_ink_name: "Renamed")
-      CurrentlyInked.where(user: fillers.first).delete_all
+      CurrentlyInked.where(user: adders.first).delete_all
       fills(member, 5)
 
       expect(YearInReviewCohort.find(cohort.id)).to have_attributes(community:, distributions:)

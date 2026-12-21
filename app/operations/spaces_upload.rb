@@ -8,7 +8,7 @@ class SpacesUpload
   class MissingCredentials < StandardError
   end
 
-  def self.default_client(env = ENV)
+  def self.default_client(env = ENV, options = {})
     require "aws-sdk-s3"
 
     key = env["DO_SPACES_KEY"]
@@ -24,7 +24,8 @@ class SpacesUpload
       force_path_style: endpoint.present?,
       credentials: Aws::Credentials.new(key, secret),
       request_checksum_calculation: "when_required",
-      response_checksum_validation: "when_required"
+      response_checksum_validation: "when_required",
+      **options
     )
   end
 
@@ -36,7 +37,7 @@ class SpacesUpload
     env["DO_SPACES_PUBLIC_URL"].presence || PUBLIC_URL
   end
 
-  attr_accessor :key, :body, :content_type, :client, :bucket, :public_url
+  attr_accessor :key, :body, :content_type, :client, :bucket, :public_url, :max_age
 
   def initialize(
     key:,
@@ -44,7 +45,8 @@ class SpacesUpload
     content_type:,
     client: self.class.default_client,
     bucket: self.class.default_bucket,
-    public_url: self.class.default_public_url
+    public_url: self.class.default_public_url,
+    max_age: nil
   )
     self.key = key
     self.body = body
@@ -52,17 +54,19 @@ class SpacesUpload
     self.client = client
     self.bucket = bucket
     self.public_url = public_url
+    self.max_age = max_age
   end
 
   def perform
-    client.put_object(
-      bucket:,
-      key:,
-      body:,
-      acl: "public-read",
-      content_type:,
-      cache_control: CACHE_CONTROL
-    )
+    client.put_object(bucket:, key:, body:, acl: "public-read", content_type:, **cache_options)
     "#{public_url.delete_suffix("/")}/#{key}"
+  end
+
+  private
+
+  def cache_options
+    return { cache_control: CACHE_CONTROL } unless max_age
+
+    { cache_control: "public, max-age=#{max_age}", metadata: { "max-age" => max_age.to_s } }
   end
 end

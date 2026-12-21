@@ -118,13 +118,6 @@ Rails.application.routes.draw do
       constraints: {
         year: /\d{4}/
       }
-  get "year_in_review/:year/community",
-      to: "year_in_review_communities#show",
-      as: :year_in_review_community,
-      constraints: {
-        year: /\d{4}/,
-        format: /html|svg/
-      }
   patch "year_in_review/:year/share",
         to: "year_in_review_shares#update",
         as: :year_in_review_share,
@@ -141,7 +134,7 @@ Rails.application.routes.draw do
       as: :shared_year_in_review,
       constraints: {
         token: /[1-9A-HJ-NP-Za-km-z]+/,
-        format: /html|svg/
+        format: /html|svg|png/
       }
 
   resources :reviews, only: [] do
@@ -232,13 +225,6 @@ Rails.application.routes.draw do
       resources :brands, only: [:index]
       resources :inks, only: [:index]
     end
-    resources :year_in_reviews, only: [:index]
-    get "year_in_reviews/:year/users/:user_id",
-        to: "year_in_reviews#show",
-        as: :year_in_review_user,
-        constraints: {
-          year: /\d{4}/
-        }
   end
 
   authenticate :user, ->(user) { user.admin? } do

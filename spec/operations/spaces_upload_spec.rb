@@ -32,6 +32,17 @@ describe SpacesUpload do
     )
   end
 
+  it "caches a file that may be withdrawn only as long as it is given, at the CDN edge too" do
+    upload(client:, max_age: 300)
+
+    expect(client.api_requests.sole[:params]).to include(
+      cache_control: "public, max-age=300",
+      metadata: {
+        "max-age" => "300"
+      }
+    )
+  end
+
   it "fails when the bucket refuses the file" do
     client.stub_responses(:put_object, "AccessDenied")
 
@@ -60,6 +71,18 @@ describe SpacesUpload do
       expect(client.config.credentials.secret_access_key).to eq("secret-key")
       expect(client.config.request_checksum_calculation).to eq("when_required")
       expect(client.config.response_checksum_validation).to eq("when_required")
+    end
+
+    it "takes further client options" do
+      client =
+        described_class.default_client(
+          { "DO_SPACES_KEY" => "key-id", "DO_SPACES_SECRET" => "secret-key" },
+          { http_open_timeout: 2, retry_limit: 1 }
+        )
+
+      expect(client.config.http_open_timeout).to eq(2)
+      expect(client.config.retry_limit).to eq(1)
+      expect(client.config.region).to eq("nyc3")
     end
 
     it "talks to another endpoint with path-style URLs when the environment names one" do
