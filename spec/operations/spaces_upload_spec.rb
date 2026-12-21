@@ -32,6 +32,17 @@ describe SpacesUpload do
     )
   end
 
+  it "caches a file that may be withdrawn only as long as it is given, at the CDN edge too" do
+    upload(client:, max_age: 300)
+
+    expect(client.api_requests.sole[:params]).to include(
+      cache_control: "public, max-age=300",
+      metadata: {
+        "max-age" => "300"
+      }
+    )
+  end
+
   it "fails when the bucket refuses the file" do
     client.stub_responses(:put_object, "AccessDenied")
 

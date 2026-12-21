@@ -733,7 +733,8 @@ value unless the environment overrides it:
 | Credentials | none (Fly secrets in production)                        | `DO_SPACES_KEY`, `DO_SPACES_SECRET` |
 
 `SpacesUpload.new(key:, body:, content_type:).perform` uploads the file `public-read` with the given
-content type and `SpacesUpload::CACHE_CONTROL` (a long, immutable public cache), and returns
+content type and `SpacesUpload::CACHE_CONTROL` (a long, immutable public cache), or with
+`max_age:` a public cache of that many seconds in the browser and at the CDN edge, and returns
 `<public URL>/<key>`. The client sends checksums only where S3 requires them, as Spaces does not
 accept every checksum newer AWS SDKs add. With an endpoint override it addresses the bucket in the path
 (`<endpoint>/<bucket>/<key>`) instead of the host name. Without both credentials it raises
@@ -1047,10 +1048,12 @@ change.
 Until the job ran, the share step, the share page's `og:image` and the PNG download keep the images of
 the previous state (a few seconds with Sidekiq running).
 
-A deleted file may still be served from the CDN's cache until its TTL expires, and browsers that
-loaded it may keep their copy for the one-year `max-age` the upload sets. The names cannot be guessed (they hold the
-24-character share token and a digest), and nothing links to them once they are replaced or deleted,
-but someone who saved a link to the file may still open it while the CDN keeps it.
+Share images are uploaded with `max_age: YearInReview::ShareImage::MAX_AGE` (five minutes) instead of
+the long cache: `Cache-Control: public, max-age=300` for browsers, and the `max-age` custom metadata
+that sets the CDN's edge cache TTL for that file (the CDN ignores `Cache-Control` and otherwise uses the
+endpoint's TTL). A deleted file can be served from the CDN or a browser cache for up to five minutes.
+The names cannot be guessed (they hold the 24-character share token and a digest), and nothing links
+to them once they are replaced or deleted.
 
 ### Downloading and sharing the images
 

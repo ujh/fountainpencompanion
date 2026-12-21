@@ -87,14 +87,17 @@ describe YearInReview::StoreShareImages do
       expect(DeleteSpacesObjects.jobs).to be_empty
     end
 
-    it "uploads public files with a long cache, as the name changes with the content" do
+    it "uploads public files cached for five minutes, so a withdrawn card leaves the CDN soon" do
       store(published_recap)
 
       expect(SpacesUpload.default_client.api_requests.map { _1[:params] }).to all(
         include(
           acl: "public-read",
           content_type: "image/png",
-          cache_control: SpacesUpload::CACHE_CONTROL
+          cache_control: "public, max-age=300",
+          metadata: {
+            "max-age" => "300"
+          }
         )
       )
     end

@@ -50,7 +50,8 @@ class YearInReview::StoreShareImages
       SpacesUpload.new(
         key:,
         body: image.png,
-        content_type: YearInReview::ShareImage::CONTENT_TYPE
+        content_type: YearInReview::ShareImage::CONTENT_TYPE,
+        max_age: YearInReview::ShareImage::MAX_AGE
       ).perform
     { "key" => key, "url" => url, "preview" => image.preview_digest }
   end

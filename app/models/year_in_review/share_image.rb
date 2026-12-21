@@ -13,6 +13,7 @@ class YearInReview::ShareImage
   }.freeze
   FOLDER = "year-in-review".freeze
   CONTENT_TYPE = "image/png".freeze
+  MAX_AGE = 5.minutes.to_i
 
   attr_accessor :share, :size, :avatar
 
