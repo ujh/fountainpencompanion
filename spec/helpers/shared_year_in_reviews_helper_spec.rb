@@ -101,8 +101,8 @@ describe SharedYearInReviewsHelper do
 
       expect(badges).to eq(
         [
-          { label: "aaaa", x: 10, y: 100, width: 77, height: 40 },
-          { label: "bbbb", x: 97, y: 100, width: 77, height: 40 }
+          { label: "aaaa", x: 10, y: 100, width: 87, height: 40 },
+          { label: "bbbb", x: 117, y: 100, width: 87, height: 40 }
         ]
       )
       expect(
@@ -116,7 +116,7 @@ describe SharedYearInReviewsHelper do
             rows: 2
           )
           .map { _1.values_at(:label, :x, :y) }
-      ).to eq([["aaaa", 10, 100], ["bbbb", 97, 100], ["cccc", 10, 150]])
+      ).to eq([["aaaa", 10, 100], ["bbbb", 117, 100], ["cccc", 10, 160]])
     end
   end
 

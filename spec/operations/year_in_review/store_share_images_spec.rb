@@ -173,7 +173,7 @@ describe YearInReview::StoreShareImages do
       store(published_recap)
 
       expect(gravatar).not_to have_been_requested
-      expect(captured).to all(exclude("Ink Fan", "<image", "gravatar"))
+      expect(captured).to all(exclude("Ink Fan", %(class="avatar"), "gravatar"))
     end
 
     it "embeds the Gravatar next to the name as a data URI, never its address" do
@@ -198,7 +198,7 @@ describe YearInReview::StoreShareImages do
       expect(store(recap)).to be(true)
 
       expect(captured).to all(include("by Ink Fan"))
-      expect(captured).to all(exclude("<image"))
+      expect(captured).to all(exclude(%(class="avatar")))
       expect(recap.share_images.keys).to contain_exactly("landscape", "story", "run")
     end
 
@@ -211,7 +211,7 @@ describe YearInReview::StoreShareImages do
 
       expect(gravatar).not_to have_been_requested
       expect(captured).to all(include("by Anonymous"))
-      expect(captured).to all(exclude("<image"))
+      expect(captured).to all(exclude(%(class="avatar")))
     end
 
     it "renders new images once the name is turned off" do
@@ -224,7 +224,7 @@ describe YearInReview::StoreShareImages do
 
       store(recap)
 
-      expect(captured).to all(exclude("Ink Fan", "<image"))
+      expect(captured).to all(exclude("Ink Fan", %(class="avatar")))
       expect(deleted_keys).to match_array(old_keys)
     end
 

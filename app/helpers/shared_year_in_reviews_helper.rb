@@ -28,6 +28,8 @@ module SharedYearInReviewsHelper
 
   YEAR_IN_REVIEW_SVG_CHAR_WIDTH = 0.56
 
+  YEAR_IN_REVIEW_CAPYBARA = Rails.public_path.join("images/capybara/capybara_square,w_200.png")
+
   YEAR_IN_REVIEW_SHARE_IMAGE_LABELS = { "landscape" => "image", "story" => "story image" }.freeze
 
   YEAR_IN_REVIEW_SVG_UNSAFE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/
@@ -165,12 +167,12 @@ module SharedYearInReviewsHelper
 
   def year_in_review_svg_badges(labels, x:, y:, width:, font_size:, rows:)
     height = font_size * 2
-    gap = font_size / 2
+    gap = font_size
     row = 0
     left = x
     labels.each_with_object([]) do |label, badges|
       badge_width =
-        (label.length * font_size * YEAR_IN_REVIEW_SVG_CHAR_WIDTH + font_size * 1.6).round
+        (label.length * font_size * YEAR_IN_REVIEW_SVG_CHAR_WIDTH + font_size * 2.1).round
       if left + badge_width > x + width
         row += 1
         left = x
@@ -180,6 +182,11 @@ module SharedYearInReviewsHelper
       badges << { label:, x: left, y: y + row * (height + gap), width: badge_width, height: }
       left += badge_width + gap
     end
+  end
+
+  def year_in_review_svg_capybara
+    @year_in_review_svg_capybara ||=
+      "data:image/png;base64,#{Base64.strict_encode64(YEAR_IN_REVIEW_CAPYBARA.binread)}"
   end
 
   def year_in_review_svg_hex(hex)

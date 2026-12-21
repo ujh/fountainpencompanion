@@ -38,6 +38,13 @@ describe YearInReview::CommunityCard do
     expect(document.at_xpath("//*[local-name()='circle']")["fill"]).to eq("#9a1c76")
   end
 
+  it "shows the capybara like the share images, embedded so the PNG needs no other file" do
+    capybara = svg.at_xpath("//*[local-name()='image'][@class='capybara']")
+
+    expect(capybara["href"]).to eq(ApplicationController.helpers.year_in_review_svg_capybara)
+    expect(capybara["href"]).to start_with("data:image/png;base64,")
+  end
+
   it "draws the colour families as a strip as wide as their shares" do
     strip = svg.xpath("//*[local-name()='rect'][@y='0'][@height='18']")
 

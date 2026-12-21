@@ -654,7 +654,8 @@ describe "Year in Review sharing" do
       expect(%w[width height].map { svg.root[_1] }).to eq(%w[1200 630])
       expect(svg_text).to include("2025 in ink", "123", "days with ink", "Diamine Shared Blue")
       expect(svg_text).to include("Top 10% for fills", "fpc.ink")
-      expect(response.body).not_to include("<script", "@font-face", "@import", "href=")
+      expect(response.body).not_to include("<script", "@font-face", "@import")
+      expect(svg.xpath("//@href").map(&:value)).to all(start_with("data:image/png;base64,"))
     end
 
     it "has a story size" do
@@ -816,8 +817,10 @@ describe "Year in Review sharing" do
 
         expect(response).to be_successful
         expect(response.body).to include(user.name)
-        expect(Nokogiri.XML(response.body).remove_namespaces!.css("image")).to be_empty
-        expect(response.body).not_to include("data:image")
+        expect(Nokogiri.XML(response.body).remove_namespaces!.css("image.avatar")).to be_empty
+        expect(response.body).not_to include(
+          Base64.strict_encode64(SpacesHelpers::PNG_SIGNATURE + "avatar")
+        )
       end
       expect(gravatar).to have_been_requested.once
     end

@@ -35,7 +35,7 @@ describe YearInReview::ShareImage do
 
   %w[landscape story].each do |size|
     it "puts the avatar in a circle next to the name (#{size})" do
-      image = svg(size, avatar:).at_css("image")
+      image = svg(size, avatar:).at_css("image.avatar")
 
       expect(image["href"]).to eq(avatar)
       clip = svg(size, avatar:).at_css("clipPath##{image["clip-path"][/#(\w+)/, 1]} circle")
@@ -47,7 +47,17 @@ describe YearInReview::ShareImage do
     it "leaves the avatar out without the name (#{size})" do
       recap.update!(share_options: { "pen" => true, "name" => false })
 
-      expect(svg(size, avatar:).at_css("image")).to be_nil
+      expect(svg(size, avatar:).at_css("image.avatar")).to be_nil
+    end
+  end
+
+  %w[landscape story].each do |size|
+    it "shows the capybara, embedded so the PNG needs no other file (#{size})" do
+      capybara = svg(size).at_css("image.capybara")
+
+      expect(capybara["href"]).to eq(
+        "data:image/png;base64,#{Base64.strict_encode64(Rails.public_path.join("images/capybara/capybara_square,w_200.png").binread)}"
+      )
     end
   end
 
@@ -107,6 +117,7 @@ describe YearInReview::ShareImage do
       badges = svg(size).css("rect + text").map(&:text)
 
       expect(badges).to eq(["Reviewer", "Catalogue editor", "Community builder"])
+      expect(svg(size).css("path.crown").size).to eq(3)
     end
   end
 

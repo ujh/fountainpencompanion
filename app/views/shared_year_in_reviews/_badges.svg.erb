@@ -1,0 +1,5 @@
+<% badges.each do |badge| -%>
+    <rect x="<%= badge[:x] %>" y="<%= badge[:y] %>" width="<%= badge[:width] %>" height="<%= badge[:height] %>" rx="<%= badge[:height] / 2 %>" fill="#f1e4cf"/>
+    <text x="<%= badge[:x] + badge[:width] / 2.0 + font_size * 0.25 %>" y="<%= badge[:y] + badge[:height] * 0.68 %>" font-size="<%= font_size %>" font-weight="600" text-anchor="middle" fill="#8a4b08"><%= badge[:label] %></text>
+    <path class="crown" transform="translate(<%= badge[:x] + font_size * 0.35 %> <%= badge[:y] - font_size * 0.05 %>) rotate(-24) scale(<%= font_size / 20.0 %>)" d="M-10 6 L-12 -6 L-5 -1 L0 -10 L5 -1 L12 -6 L10 6 Z M-10 8 L10 8 L10 11 L-10 11 Z" fill="#e0a526" stroke="#8a4b08" stroke-width="1.2" stroke-linejoin="round"/>
+<% end -%>

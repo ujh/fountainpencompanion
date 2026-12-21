@@ -9,10 +9,10 @@
   top = 600
   ranking_ys = rankings.each_index.map { |index| top + index * 52 }
   top += rankings.size * 52 + 10 if rankings.any?
-  badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 72, y: top - 36, width: 936, font_size: 30, rows: 2)
+  badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 72, y: top - 16, width: 936, font_size: 28, rows: 2)
   top = badges.last[:y] + badges.last[:height] + 46 if badges.any?
   stats_top = [top + 100, 800].max
-  stats = stats.first([(1450 - 56 - stats_top) / 150 + 1, 0].max)
+  stats = stats.first([(1470 - 56 - stats_top) / 150 + 1, 0].max)
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" role="img">
   <title><%= year_in_review_svg_text(year_in_review_share_title(@share), 120) %></title>
@@ -21,13 +21,14 @@
   <rect x="<%= (1080.0 * index / swatches.size).round(2) %>" y="0" width="<%= (1080.0 / swatches.size).round(2) + 0.5 %>" height="24" fill="<%= hex %>"/>
 <% end -%>
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" fill="#1f2a44">
+    <image class="capybara" x="788" y="196" width="220" height="220" href="<%= year_in_review_svg_capybara %>"/>
     <text x="72" y="180" font-size="36" fill="#6b5f4f">FOUNTAIN PEN COMPANION</text>
     <text x="72" y="320" font-family="Georgia, 'Times New Roman', serif" font-size="140" font-weight="700"><%= @share.year %></text>
     <text x="72" y="430" font-family="Georgia, 'Times New Roman', serif" font-size="110" font-weight="700">in ink</text>
 <% if avatar -%>
     <clipPath id="avatar"><circle cx="108" cy="496" r="36"/></clipPath>
     <circle cx="108" cy="496" r="37" fill="#e8e1d4"/>
-    <image x="72" y="460" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
+    <image class="avatar" x="72" y="460" width="72" height="72" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
 <% end -%>
 <% if @share.name -%>
     <text x="<%= avatar ? 164 : 72 %>" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
@@ -35,10 +36,7 @@
 <% rankings.zip(ranking_ys).each do |ranking, y| -%>
     <text x="72" y="<%= y %>" font-size="36" font-weight="600" fill="#8a4b08"><%= ranking %></text>
 <% end -%>
-<% badges.each do |badge| -%>
-    <rect x="<%= badge[:x] %>" y="<%= badge[:y] %>" width="<%= badge[:width] %>" height="<%= badge[:height] %>" rx="<%= badge[:height] / 2 %>" fill="#f1e4cf"/>
-    <text x="<%= badge[:x] + badge[:width] / 2.0 %>" y="<%= badge[:y] + badge[:height] * 0.68 %>" font-size="30" font-weight="600" text-anchor="middle" fill="#8a4b08"><%= badge[:label] %></text>
-<% end -%>
+<%= render "shared_year_in_reviews/badges", badges:, font_size: 28 %>
 <% stats.each_with_index do |(count, label), index| -%>
     <text x="72" y="<%= stats_top + index * 150 %>" font-family="Georgia, 'Times New Roman', serif" font-size="96" font-weight="700"><%= count %></text>
     <text x="72" y="<%= stats_top + 56 + index * 150 %>" font-size="38" fill="#6b5f4f"><%= label %></text>

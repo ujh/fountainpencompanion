@@ -704,7 +704,8 @@ than HTML and SVG are a 404.
 `cohort.community` only, so it names no member: "FPC <year> in ink", the `hero` numbers (members busy
 with ink, fills, different inks filled; each only when stored and above zero), the ink of the year with
 its swatch, the leading colour family with its share of fills, a strip of the colour families as wide
-as their shares across the top (the page's generic family colours), and "fpc.ink".
+as their shares across the top (the page's generic family colours), and "fpc.ink" with the FPC capybara
+beside it, as on the share images (`year_in_review_svg_capybara`).
 
 - `svg` renders `year_in_review_communities/card.svg.erb` (outside a request, through
   `ApplicationController.render`), the same template the SVG route renders. Like the share images it
@@ -959,8 +960,11 @@ the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates
 chosen, up to three or four headline numbers (the story leaves out the numbers that would run into the
 favourite ink), the ranking badges, a badge for each kind of contribution without its numbers
 (`SharedYearInReviewsHelper::YEAR_IN_REVIEW_SHARE_BADGES`: "Reviewer", "Catalogue editor", "First on
-FPC", "Helping hand", "Community builder"; what does not fit the row is left out), the favourite ink
-with its swatch, the favourite pen when chosen, and a strip of palette swatches along the top. Text
+FPC", "Helping hand", "Community builder", each a pill with a tilted crown on its top left corner,
+`shared_year_in_reviews/_badges.svg.erb`; what does not fit the row is left out), the favourite ink
+with its swatch, the favourite pen when chosen, a strip of palette swatches along the top, and the FPC
+capybara (`public/images/capybara/capybara_square,w_200.png`, embedded as a `data:` URI by
+`year_in_review_svg_capybara`, so the PNG needs no other file). Text
 uses system font stacks (no web fonts) and goes through ERB escaping; characters XML does not allow are
 removed, ink and pen names wrap onto a second line and are cut only after that
 (`year_in_review_svg_lines`), other long text is truncated (`year_in_review_svg_text`), and only

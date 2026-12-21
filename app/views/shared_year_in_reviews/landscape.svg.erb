@@ -6,7 +6,7 @@
   rankings = year_in_review_share_rankings(@share).first(3)
   swatches = year_in_review_share_swatches(@share, 48)
   avatar = @avatar if @share.avatar?
-  badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 64, y: 548, width: 940, font_size: 20, rows: 1)
+  badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 64, y: 548, width: 850, font_size: 20, rows: 1)
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
   <title><%= year_in_review_svg_text(year_in_review_share_title(@share), 120) %></title>
@@ -20,7 +20,7 @@
 <% if avatar -%>
     <clipPath id="avatar"><circle cx="88" cy="216" r="24"/></clipPath>
     <circle cx="88" cy="216" r="25" fill="#e8e1d4"/>
-    <image x="64" y="192" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
+    <image class="avatar" x="64" y="192" width="48" height="48" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatar)" href="<%= avatar %>"/>
 <% end -%>
 <% if @share.name -%>
     <text x="<%= avatar ? 124 : 64 %>" y="226" font-size="30" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 40) %></text>
@@ -50,10 +50,8 @@
     <text x="<%= pen_x %>" y="<%= 480 + index * 32 %>" font-size="28" font-weight="600"><%= line %></text>
 <% end -%>
 <% end -%>
-<% badges.each do |badge| -%>
-    <rect x="<%= badge[:x] %>" y="<%= badge[:y] %>" width="<%= badge[:width] %>" height="<%= badge[:height] %>" rx="<%= badge[:height] / 2 %>" fill="#f1e4cf"/>
-    <text x="<%= badge[:x] + badge[:width] / 2.0 %>" y="<%= badge[:y] + badge[:height] * 0.68 %>" font-size="20" font-weight="600" text-anchor="middle" fill="#8a4b08"><%= badge[:label] %></text>
-<% end -%>
-    <text x="1136" y="590" font-size="26" text-anchor="end" fill="#6b5f4f">fpc.ink</text>
+<%= render "shared_year_in_reviews/badges", badges:, font_size: 20 %>
+    <image class="capybara" x="1040" y="518" width="100" height="100" href="<%= year_in_review_svg_capybara %>"/>
+    <text x="1030" y="590" font-size="26" text-anchor="end" fill="#6b5f4f">fpc.ink</text>
   </g>
 </svg>
