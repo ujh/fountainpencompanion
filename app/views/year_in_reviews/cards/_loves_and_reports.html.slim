@@ -1,7 +1,7 @@
 h3 class="fpc-yir-card__title" Loves & reports
 ul class="fpc-yir-card__facts"
   - if values["loves_given"]
-    li #{shared ? "Loved" : "You loved"} #{year_in_review_count(values["loves_given"], "review")}
+    li You loved #{year_in_review_count(values["loves_given"], "review")}
   - if values["error_reports"]
-    li #{shared ? "Reported" : "You reported"} #{year_in_review_count(values["error_reports"], "problem")}
+    li You reported #{year_in_review_count(values["error_reports"], "problem")}
 p class="fpc-yir-card__aside mb-0" Small things like these keep FPC useful for everyone.

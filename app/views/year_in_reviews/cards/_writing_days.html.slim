@@ -8,7 +8,7 @@ ul class="fpc-yir-card__facts"
 - pairing = values["top_pairing"]
 - if pairing && pairing["ink"]
   dl class="fpc-yir-card__pairs"
-    dt= shared ? "Favourite pairing" : "Your favourite pairing"
+    dt Your favourite pairing
     dd
       = render "year_in_reviews/ink", ink: pairing["ink"]
       - if pairing["pen"]

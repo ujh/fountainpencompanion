@@ -1,6 +1,6 @@
 h3 class="fpc-yir-card__title" First on FPC
 = render "year_in_reviews/stat", count: values["inks"], word: "ink"
-- sentence = "#{shared ? "First" : "You were the first"} to add #{year_in_review_count(values["inks"], "ink")} to FPC"
+- sentence = "You were the first to add #{year_in_review_count(values["inks"], "ink")} to FPC"
 - sentence += "; #{year_in_review_count(values["members_since"], "member has", "members have")} added them since" if values["members_since"].to_i.positive?
 p= "#{sentence}."
 - if values["examples"].present?

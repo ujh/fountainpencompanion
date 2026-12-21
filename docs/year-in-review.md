@@ -893,8 +893,10 @@ without a recap), send logged-out visitors to the log-in page and redirect back 
 
 The share step at the end of the private page has the two choices (the pen choice only when the member
 has a favourite pen; the name choice shows the public name, or "Anonymous" with a pointer to the account
-page), a Publish button, and a preview rendered by the same partial and the same privacy check as the
-public page, so the preview is exactly what others see. Once published it shows the link with a copy
+page), a Publish button, and a preview of the landscape image. The preview is the share image's SVG
+(`year_in_review_share_card_image(share, stored: false)`, an `<img>` with a `data:` URI, without the
+avatar), so it follows the choices as soon as they are saved, while the stored PNG is rendered again
+in the background. Once published it shows the link with a copy
 button (`data-copy-target`, the existing `copy-to-clipboard.js`; no inline JavaScript), a link to the
 page, the stored images (Downloading and sharing the images below), plain share links to X (`twitter.com/intent/tweet`), Bluesky
 (`bsky.app/intent/compose`) and Reddit (`reddit.com/submit`), a text with the link to copy for Mastodon
@@ -903,7 +905,8 @@ Companion" with the first two headline numbers; it never names an ink.
 
 ### What a share card shows
 
-`YearInReview::ShareCard.new(recap)` is what the share page, the image and the preview render:
+`YearInReview::ShareCard.new(recap)` is what the share image, its preview and the share page's link
+preview tags are built from:
 
 - `sections`: the cards of `share_data`, with every named or coloured ink field checked again. All ink
   ids in the cards are looked up with one query (`CollectedInk.where(id:, user_id:, private: false)`),
@@ -933,13 +936,10 @@ Companion" with the first two headline numbers; it never names an ink.
 ### Share page and images
 
 `GET /y/:token` (`SharedYearInReviewsController`, a route of the main app, so it works on every host
-the app answers, `fpc.ink` included) renders the share card with the private page's card partials
-(`year_in_review_sections` and `year_in_review_card_partial`), not the private page's `_recap`: no
-"Only you can see this page" note and no tips. The cards get `shared: true` (through
-`year_in_reviews/_cards`), and so does `year_in_review_sections(data, shared: true)`: the private page
-speaks to the member ("Your collection", "You added 9 reviews… Thank you!"), while the share card
-describes the year without addressing whoever reads it ("The collection", "Added 9 reviews…"). The
-preview in the share step uses the same wording. The page heading is "<year> in ink". It is a 404 when the token is unknown or no longer
+the app answers, `fpc.ink` included) shows the landscape share image and none of the private page's
+cards, notes or tips (`year_in_review_share_card_image`): the stored PNG's URL once it is stored, and
+until then the SVG as a `data:` URI. Its alt text is the link preview description. The page heading
+is "<year> in ink". It is a 404 when the token is unknown or no longer
 published, when the owner is marked as spam or as a bot or has asked for their account to be deleted
 (the members the population leaves out), and before the year's release (admins can see it, with
 the "Not released yet" notice). The page has `<meta name="robots" content="noindex">` and an

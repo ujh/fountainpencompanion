@@ -1,4 +1,4 @@
-h3 class="fpc-yir-card__title"= shared ? "Palette" : "Your palette"
+h3 class="fpc-yir-card__title" Your palette
 - swatches = Array(values["swatches"]).filter_map { |swatch| year_in_review_swatch_style(swatch["hex"]) }
 - if swatches.any?
   div class="fpc-yir-palette" aria-hidden="true"

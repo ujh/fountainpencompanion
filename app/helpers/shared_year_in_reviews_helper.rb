@@ -37,12 +37,6 @@ module SharedYearInReviewsHelper
     "#{share.year} in ink on Fountain Pen Companion"
   end
 
-  def year_in_review_share_byline(share)
-    return "Shared by #{share.name}" if share.name
-
-    "Shared by a Fountain Pen Companion member"
-  end
-
   def year_in_review_share_description(share)
     numbers = year_in_review_share_headline(share).map { |count, label| "#{count} #{label}" }
     return "A #{share.year} in ink on Fountain Pen Companion." if numbers.empty?
@@ -79,6 +73,26 @@ module SharedYearInReviewsHelper
         filename: YearInReview::ShareImage.filename(recap.year, size)
       }
     end
+  end
+
+  def year_in_review_share_card_image(share, stored: true)
+    src = share.recap.share_image("landscape")&.fetch("url") if stored
+    src ||= year_in_review_share_svg_data_uri(share)
+    image_tag(
+      src,
+      alt: year_in_review_share_description(share),
+      width: YearInReview::ShareImage::SIZES.dig("landscape", :width),
+      height: YearInReview::ShareImage::SIZES.dig("landscape", :height),
+      class: "fpc-yir-share-image",
+      data: {
+        share: "image"
+      }
+    )
+  end
+
+  def year_in_review_share_svg_data_uri(share)
+    svg = YearInReview::ShareImage.new(share, size: "landscape").svg
+    "data:image/svg+xml;base64,#{Base64.strict_encode64(svg)}"
   end
 
   def year_in_review_share_og_image_url(recap)

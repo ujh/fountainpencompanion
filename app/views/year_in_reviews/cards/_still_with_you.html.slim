@@ -1,11 +1,11 @@
-h3 class="fpc-yir-card__title"= shared ? "Long-time companion" : "Still with you"
+h3 class="fpc-yir-card__title" Still with you
 p class="fpc-yir-card__lead"
   - if values["item"] == "pen"
     span class="fpc-yir-pen"= values["name"]
   - else
     = render "year_in_reviews/ink", ink: values
 - since = year_in_review_month(values["since"])
-- collection = shared ? "the collection" : "your collection"
+- collection = "your collection"
 p class="mb-0"
   - if since
     | In #{collection} since #{since}, and still going strong.

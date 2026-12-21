@@ -673,10 +673,6 @@ describe "Year in Review" do
   end
 
   describe "query budget" do
-    def document_text_of_preview
-      Nokogiri.HTML(response.body).at_css("[data-share='preview']").text
-    end
-
     it "reads the stored recap with a fixed number of queries, whatever it holds" do
       sign_in(user)
       tips =
@@ -718,7 +714,7 @@ describe "Year in Review" do
       share_check, others = others.partition { |sql| sql.include?("collected_inks") }
       expect(share_check.size).to eq(1)
       expect(others.grep(/currently_inked|usage_records|collected_pens/)).to be_empty
-      expect(document_text_of_preview).to include("Shared Ink", "Rare Ink", "Favourite Ink")
+      expect(share_card_svg_text(response.body)).to include("Favourite Ink", "Lamy Safari")
     end
   end
 end

@@ -1,7 +1,4 @@
 h3 class="fpc-yir-card__title" Community builder
 p class="mb-0"
-  - if shared
-    | One of #{number_with_delimiter(values["members"])} members who made FPC better in #{cohort.year}.
-  - else
-    ' You're one of #{number_with_delimiter(values["members"])} members who made FPC better in
-    | #{cohort.year}. Thank you!
+  ' You're one of #{number_with_delimiter(values["members"])} members who made FPC better in
+  | #{cohort.year}. Thank you!

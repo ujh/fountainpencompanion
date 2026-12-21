@@ -1,6 +1,6 @@
 h3 class="fpc-yir-card__title" Days with ink
 = render "year_in_reviews/stat", count: values["days"], word: "day"
-p #{shared ? "Busy" : "You were busy"} with ink on #{year_in_review_count(values["days"], "day")} this year.
+p You were busy with ink on #{year_in_review_count(values["days"], "day")} this year.
 - bars = year_in_review_month_bars(values["by_month"])
 - if bars.any?
   div class="fpc-yir-months" role="img" aria-label="Days with ink per month: #{bars.map { |bar| "#{bar[:month]} #{bar[:count]}" }.join(", ")}"

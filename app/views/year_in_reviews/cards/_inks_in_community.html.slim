@@ -1,12 +1,12 @@
-h3 class="fpc-yir-card__title"= shared ? "Inks in the community" : "Your inks in the community"
+h3 class="fpc-yir-card__title" Your inks in the community
 dl class="fpc-yir-card__pairs mb-0"
   - if values["most_shared"]
     dt Most shared
     dd
       = render "year_in_reviews/ink", ink: values["most_shared"]
-      span class="fpc-yir-card__aside"  #{year_in_review_collections(values["most_shared"]["owners"], shared:)}
+      span class="fpc-yir-card__aside"  #{year_in_review_collections(values["most_shared"]["owners"])}
   - if values["rarest"]
     dt Rarest
     dd
       = render "year_in_reviews/ink", ink: values["rarest"]
-      span class="fpc-yir-card__aside"  #{year_in_review_collections(values["rarest"]["owners"], shared:)}
+      span class="fpc-yir-card__aside"  #{year_in_review_collections(values["rarest"]["owners"])}

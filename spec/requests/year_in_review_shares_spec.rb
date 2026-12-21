@@ -253,11 +253,22 @@ describe "Year in Review sharing" do
       expect(step.text.squish).to include("Show my name (Ink Fan)")
       expect(step.at_css("button[name='share[published]'][value='1']").text).to eq("Publish")
       expect(step.at_css("[data-share='published']")).to be_nil
-      preview = step.at_css("[data-share='preview']")
-      expect(preview.text.squish).to include("Diamine Shared Blue", "Favourite pen: Lamy Safari")
-      expect(preview.text.squish).not_to include("Ink Fan")
-      expect(preview.css("[data-card]").map { _1["data-card"] }).to eq(
-        %w[intro days_with_ink fills favourites ranking]
+      preview = share_card_svg_text(step.at_css("[data-share='preview']").to_html)
+      expect(preview).to include("Diamine Shared Blue", "Lamy Safari", "Top 10% for fills")
+      expect(preview).not_to include("Ink Fan")
+    end
+
+    it "previews the card as it is chosen, not as it was stored" do
+      stub_spaces
+      recap = published_recap
+      store_images(recap)
+
+      get "/year_in_review/2025"
+
+      image = share_card_image(response.body)
+      expect(image["src"]).to start_with("data:image/svg+xml;base64,")
+      expect(image["alt"]).to eq(
+        "2025 in ink on Fountain Pen Companion: 123 days with ink, 45 fills and 6 different inks."
       )
     end
 
@@ -266,8 +277,8 @@ describe "Year in Review sharing" do
 
       get "/year_in_review/2025"
 
-      preview = document.at_css("[data-share='preview']").text.squish
-      expect(preview).to include("Shared by Ink Fan")
+      preview = share_card_svg_text(response.body)
+      expect(preview).to include("by Ink Fan")
       expect(preview).not_to include("Lamy Safari")
     end
 
@@ -427,124 +438,34 @@ describe "Year in Review sharing" do
   end
 
   describe "share page" do
-    it "shows only the share data, without the private page's notes and tips" do
+    it "shows the share card as an image, without the private page's cards, notes and tips" do
       recap = published_recap.reload
 
       get "/y/#{recap.share_token}"
 
       expect(response).to be_successful
-      expect(document.css("[data-card]").map { _1["data-card"] }).to eq(
-        %w[intro days_with_ink fills favourites ranking]
+      expect(document.css("[data-card]")).to be_empty
+      expect(share_card_svg_text(response.body)).to include(
+        "2025 in ink",
+        "Diamine Shared Blue",
+        "Top 10% for fills"
       )
-      expect(page_text).to include("2025 in ink", "Diamine Shared Blue", "Top 10%")
+      expect(share_card_image(response.body)["alt"]).to eq(
+        "2025 in ink on Fountain Pen Companion: 123 days with ink, 45 fills and 6 different inks."
+      )
       expect(page_text).not_to include("Only you can see this page", "Features to try")
-      expect(response.body).not_to include("data-card=\"suggester\"")
     end
 
-    describe "wording" do
-      def every_variant_sections(ink_id)
-        sections = every_card_sections.deep_dup
-        sections["your_year"] << recap_card(
-          "intro",
-          "new_member" => true,
-          "joined_month" => 4,
-          "new_members" => 1568
-        )
-        sections["collection"] << recap_card("milestone", "count" => 500)
-        sections["contributions"] += [
-          recap_card("reviews", "submitted" => 1, "loves_received" => 2),
-          recap_card("catalogue", "items" => 3)
-        ]
-        point_inks_at(sections, ink_id)
-      end
+    it "shows the stored image once it is ready" do
+      stub_spaces
+      recap = store_images(published_recap)
 
-      def point_inks_at(value, ink_id)
-        case value
-        when Hash
-          value.to_h do |key, entry|
-            [key, key == "collected_ink_id" ? ink_id : point_inks_at(entry, ink_id)]
-          end
-        when Array
-          value.map { |entry| point_inks_at(entry, ink_id) }
-        else
-          value
-        end
-      end
+      get "/y/#{recap.share_token}"
 
-      def every_variant_recap
-        recap =
-          create(
-            :year_in_review,
-            user:,
-            cohort:,
-            share_data: {
-              "sections" => every_variant_sections(ink.id)
-            }
-          )
-        YearInReview::UpdateShare.new(recap, published: true).perform
-        recap.reload
-      end
+      expect(share_card_image(response.body)["src"]).to eq(recap.share_image("landscape")["url"])
+    end
 
-      def share_card_text
-        document.at_css("[data-share-card]").xpath(".//text()").map(&:text).join(" ").squish
-      end
-
-      it "describes the member's year without addressing the visitor" do
-        recap = every_variant_recap
-
-        get "/y/#{recap.share_token}"
-
-        expect(document.css("[data-share-card] [data-card]").map { _1["data-card"] }.uniq).to eq(
-          YearInReviewsHelper::YEAR_IN_REVIEW_CARD_PARTIALS.keys - %w[pens_in_community]
-        )
-        expect(share_card_text).not_to match(/\byou(r|rs|'ve|'re|'d)?\b/i)
-        expect(share_card_text).not_to include("Welcome to FPC")
-        expect(document.css("[data-share-card] h2").map { _1.text.squish }).to eq(
-          ["The year", "The collection", "Contributions", "Rankings"]
-        )
-        expect(share_card_text).to include(
-          "Member since 2017: this was the 9th year with FPC. Here's how the year in ink went.",
-          "New on FPC Joined FPC in April 2025, one of 1,568 new members this year. " \
-            "A very first Year in Review.",
-          "Busy with ink on 1,234 days this year.",
-          "38 refills of a pairing tried before",
-          "Most-filled ink",
-          "Favourite pairing",
-          "6 times asked The suggester helped pick what to ink next.",
-          "At the end of 2025, the collection held:",
-          "Added to FPC in 2025:",
-          "Added to FPC since joining:",
-          "41 of 63 inks, out of 14 brands in the collection.",
-          "Inks in the community",
-          "only in this collection",
-          "Nibs",
-          "Long-time companion",
-          "In the collection since June 2017, and still going strong.",
-          "1,000th ink It was",
-          "500th ink Passed 500 inks on FPC this year.",
-          "Added 9 reviews to FPC for 8 inks. For 2 inks it was the very first. " \
-            "The reviews were loved 5 times.",
-          "Submitted 1 review to FPC. The reviews were loved 2 times.",
-          "Wrote 9 ink descriptions (7 were the first ever)",
-          "Improved 3 ink or brand pages on FPC.",
-          "First to add 4 inks to FPC",
-          "Loved 11 reviews",
-          "Reported 2 problems",
-          "One of 1,274 members who made FPC better in 2025."
-        )
-      end
-
-      it "previews the same wording on the member's private page" do
-        recap = every_variant_recap
-        sign_in(user)
-
-        get "/year_in_review/#{recap.year}"
-
-        preview = document.at_css("[data-share=preview]").text.squish
-        expect(preview).not_to match(/\byou(r|rs|'ve|'re|'d)?\b/i)
-        expect(preview).to include("Added 9 reviews to FPC for 8 inks.")
-      end
-
+    describe "heading" do
       it "has the year as its page heading" do
         recap = published_recap.reload
 
@@ -582,13 +503,13 @@ describe "Year in Review sharing" do
 
       get "/y/#{hidden.share_token}"
       expect(response.body).not_to include("Ink Fan")
-      expect(page_text).to include("Shared by a Fountain Pen Companion member")
+      expect(share_card_svg_text(response.body)).not_to include("Ink Fan")
       get "/y/#{hidden.share_token}.svg"
       expect(response.body).not_to include("Ink Fan")
 
       hidden.update!(share_options: { "pen" => true, "name" => true })
       get "/y/#{hidden.share_token}"
-      expect(page_text).to include("Shared by Ink Fan")
+      expect(share_card_svg_text(response.body)).to include("by Ink Fan")
       expect(meta("og:title")).to eq("2025 in ink, shared by Ink Fan")
       get "/y/#{hidden.share_token}.svg"
       expect(svg_text).to include("by Ink Fan")
@@ -600,20 +521,20 @@ describe "Year in Review sharing" do
 
       get "/y/#{recap.share_token}"
 
-      expect(page_text).to include("Shared by Anonymous")
+      expect(share_card_svg_text(response.body)).to include("by Anonymous")
     end
 
     it "shows the favourite pen only when the member keeps it on" do
       recap = published_recap.reload
 
       get "/y/#{recap.share_token}"
-      expect(page_text).to include("Favourite pen: Lamy Safari")
+      expect(share_card_svg_text(response.body)).to include("Lamy Safari")
       get "/y/#{recap.share_token}.svg"
       expect(svg_text).to include("Lamy Safari")
 
       recap.update!(share_options: { "pen" => false, "name" => false })
       get "/y/#{recap.share_token}"
-      expect(response.body).not_to include("Lamy Safari")
+      expect(share_card_svg_text(response.body)).not_to include("Lamy Safari")
       get "/y/#{recap.share_token}.svg", params: { size: "story" }
       expect(response.body).not_to include("Lamy Safari")
       get "/y/#{recap.share_token}.svg"
@@ -697,7 +618,7 @@ describe "Year in Review sharing" do
       get "/y/#{small.share_token}"
       assert_queries_match(/SELECT/, count: 2) { get "/y/#{small.share_token}" }
       assert_queries_match(/SELECT/, count: 2) { get "/y/#{big.share_token}" }
-      expect(page_text).to include("Shared Ink")
+      expect(share_card_svg_text(response.body)).to include("Favourite Ink")
       assert_queries_match(/SELECT/, count: 2) { get "/y/#{big.share_token}.svg" }
     end
   end
@@ -955,7 +876,8 @@ describe "Year in Review sharing" do
         get path
         expect(response).to be_successful
         Nokogiri.XML(response.body, &:strict) if format != "html"
-        [format, response.body.downcase]
+        body = format == "html" ? response.body + share_card_svg(response.body) : response.body
+        [format, body.downcase]
       end
     end
 
@@ -1007,36 +929,6 @@ describe "Year in Review sharing" do
       end
     end
 
-    describe "the top brand" do
-      def brand_inks
-        oldest =
-          add_ink(user, at: Time.utc(2018, 1, 1), brand_name: "Otherbrand", ink_name: "Oldest")
-        fill(user, ink: oldest, on: Date.new(2026, 3, 1))
-        Array.new(4) { |n| old_ink(user, brand_name: "Zqbrand", ink_name: "Plain #{n}") }
-      end
-
-      it "names the brand and its counts while every ink of the brand is public" do
-        brand_inks
-        recap = build_and_publish
-
-        expect(bodies(recap)["html"]).to include("zqbrand")
-        get "/y/#{recap.share_token}"
-        expect(page_text).to include("4 of 5 inks")
-      end
-
-      it "drops the brand from the share page and images once one of its inks is private" do
-        inks = brand_inks
-        recap = build_and_publish
-        inks.last.update!(private: true)
-
-        bodies(recap).each do |format, body|
-          expect(body).not_to include("zqbrand"), "#{format} still names the brand"
-        end
-        get "/y/#{recap.share_token}"
-        expect(page_text).not_to include("4 of 5 inks")
-      end
-    end
-
     it "never shows an ink that was private when the recap was built" do
       cluster =
         create(:macro_cluster, brand_name: "Zzsecretbrand", line_name: "", ink_name: "Hushhush")
@@ -1080,8 +972,17 @@ describe "Year in Review sharing" do
       story = svg_text
       {
         private_page: private_page.css("[data-section='rankings'] [data-card='ranking']").size,
-        preview: private_page.css("[data-share='preview'] [data-card='ranking']").size,
-        share_page: share_page.css("[data-card='ranking']").size,
+        preview:
+          (
+            if share_card_svg_text(private_page.at_css("[data-share='preview']").to_html).include?(
+                 "Top 10% for fills"
+               )
+              1
+            else
+              0
+            end
+          ),
+        share_page: share_card_svg_text(share_page.to_html).include?("Top 10% for fills") ? 1 : 0,
         landscape: landscape.include?("Top 10% for fills"),
         story: story.include?("Top 10% for fills")
       }
@@ -1119,8 +1020,8 @@ describe "Year in Review sharing" do
         story: false
       )
       get "/y/#{@token}"
-      expect(page_text).to include("Diamine Shared Blue")
-      expect(page_text).not_to include("Top 10%")
+      expect(share_card_svg_text(response.body)).to include("Diamine Shared Blue")
+      expect(share_card_svg_text(response.body)).not_to include("Top 10%")
       get "/y/#{@token}.svg"
       expect(svg_text).to include("123", "days with ink", "Diamine Shared Blue")
 

@@ -315,15 +315,13 @@
   }
 }
 
-.fpc-yir-share {
-  &__byline {
-    color: var(--fpc-muted-text-color);
-    font-size: b.$font-size-lg;
-  }
-
-  &__pen {
-    font-size: b.$font-size-lg;
-  }
+.fpc-yir-share-image {
+  display: block;
+  width: 100%;
+  max-width: 1200px;
+  height: auto;
+  border-radius: var(--bs-border-radius-lg);
+  box-shadow: var(--bs-box-shadow-sm);
 }
 
 .fpc-yir-share-step {
