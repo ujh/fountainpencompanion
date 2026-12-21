@@ -70,6 +70,26 @@ describe SharedYearInReviewsHelper do
     end
   end
 
+  describe "#year_in_review_share_tenure" do
+    def tenure(values)
+      helper.year_in_review_share_tenure(share_with("your_year" => [recap_card("intro", values)]))
+    end
+
+    it "says since when and in which year on FPC the member is" do
+      expect(tenure("member_since" => 2017, "member_year" => 9, "new_member" => false)).to eq(
+        "Member since 2017 · 9th year on FPC"
+      )
+      expect(tenure("member_since" => 2025, "member_year" => 1, "new_member" => true)).to eq(
+        "First year on FPC"
+      )
+    end
+
+    it "says nothing without a usable intro" do
+      expect(helper.year_in_review_share_tenure(share_with({}))).to be_nil
+      expect(tenure("member_since" => "x", "member_year" => 9)).to be_nil
+    end
+  end
+
   describe "#year_in_review_share_added" do
     it "counts the inks and pens the member added, leaving out zeros" do
       expect(

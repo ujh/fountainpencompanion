@@ -139,6 +139,15 @@ module SharedYearInReviewsHelper
     hexes.size > limit ? Array.new(limit) { |index| hexes[index * hexes.size / limit] } : hexes
   end
 
+  def year_in_review_share_tenure(share)
+    intro = share.card("intro").to_h
+    return "First year on FPC" if intro["new_member"] == true
+
+    since = intro["member_since"].to_i
+    year = intro["member_year"].to_i
+    "Member since #{since} · #{year.ordinalize} year on FPC" if since.positive? && year > 1
+  end
+
   def year_in_review_share_added(share)
     added = share.card("added").to_h
     year_in_review_added(inks: added["inks"], pens: added["pens"])

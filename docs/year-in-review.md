@@ -969,7 +969,9 @@ checks the inks with a second one.
 `GET /y/:token.svg` is the share image, 1200×630; `?size=story` gives 1080×1920 (any other value gives
 the landscape size, `YearInReview::ShareImage.size_for`). Both are ERB templates (`landscape.svg.erb`, `story.svg.erb`) built from the same
 `ShareCard`, so they have the same privacy check and 404 rules. They show the year, the name when
-chosen, up to three or four headline numbers (without the inks added, and the story leaves out the
+chosen, how long the member has been on FPC ("Member since 2017 · 9th year on FPC", or "First year on
+FPC", from the `intro` card; `year_in_review_share_tenure`) under the name or in its place, up to three
+or four headline numbers (without the inks added, and the story leaves out the
 numbers that would run into the favourite ink), the ranking badges, the inks and pens the member added
 ("12 inks added", `year_in_review_share_added`) beside them, a badge for each kind of contribution without its numbers
 (`SharedYearInReviewsHelper::YEAR_IN_REVIEW_SHARE_BADGES`: "Reviewer", "Catalogue editor", "First on

@@ -7,12 +7,14 @@
   added = year_in_review_share_added(@share)
   swatches = year_in_review_share_swatches(@share, 32)
   avatar = @avatar if @share.avatar?
-  top = 600
+  tenure = year_in_review_share_tenure(@share)
+  first = tenure && @share.name ? 640 : 600
+  top = first
   rows = [rankings.size, added.size].max
   top += rows * 52 + 10 if rows.positive?
   badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 72, y: top - 16, width: 936, font_size: 28, rows: 2)
   top = badges.last[:y] + badges.last[:height] + 46 if badges.any?
-  stats_top = [top + 100, 800].max
+  stats_top = [top + 72, 800].max
   stats = stats.first([(1470 - 56 - stats_top) / 150 + 1, 0].max)
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920" role="img">
@@ -34,11 +36,14 @@
 <% if @share.name -%>
     <text x="<%= avatar ? 164 : 72 %>" y="510" font-size="44" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 36) %></text>
 <% end -%>
+<% if tenure -%>
+    <text class="tenure" x="72" y="<%= @share.name ? 570 : 510 %>" font-size="32" fill="#6b5f4f"><%= tenure %></text>
+<% end -%>
 <% added.each_with_index do |line, index| -%>
-    <text x="1008" y="<%= 600 + index * 52 %>" font-size="36" font-weight="600" text-anchor="end" fill="#8a4b08"><%= line %></text>
+    <text x="1008" y="<%= first + index * 52 %>" font-size="36" font-weight="600" text-anchor="end" fill="#8a4b08"><%= line %></text>
 <% end -%>
 <% rankings.each_with_index do |ranking, index| -%>
-    <text x="72" y="<%= 600 + index * 52 %>" font-size="36" font-weight="600" fill="#8a4b08"><%= ranking %></text>
+    <text x="72" y="<%= first + index * 52 %>" font-size="36" font-weight="600" fill="#8a4b08"><%= ranking %></text>
 <% end -%>
 <%= render "shared_year_in_reviews/badges", badges:, font_size: 28 %>
 <% stats.each_with_index do |(count, label), index| -%>

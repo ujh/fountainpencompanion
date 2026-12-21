@@ -69,7 +69,9 @@ module YearInReviewHelpers
 
   def share_card_svg(html)
     src = share_card_image(html)["src"]
-    Base64.strict_decode64(src.delete_prefix("data:image/svg+xml;base64,"))
+    Base64.strict_decode64(src.delete_prefix("data:image/svg+xml;base64,")).force_encoding(
+      Encoding::UTF_8
+    )
   end
 
   def share_card_svg_text(html)

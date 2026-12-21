@@ -158,6 +158,18 @@ describe YearInReview::ShareImage do
       expect(texts.join(" ")).not_to include("...")
     end
 
+    it "shows how long the member has been on FPC, under the name or in its place (#{size})" do
+      intro = recap_card("intro", "member_since" => 2017, "member_year" => 9, "new_member" => false)
+      recap.update!(share_data: { "sections" => { "your_year" => [intro] } })
+      named = svg(size).at_css("text.tenure")
+
+      recap.update!(share_options: { "pen" => true, "name" => false })
+      unnamed = svg(size).at_css("text.tenure")
+
+      expect([named.text, unnamed.text]).to all(eq("Member since 2017 · 9th year on FPC"))
+      expect(named["y"].to_i).to be > unnamed["y"].to_i
+    end
+
     it "shows the inks and pens added beside the rankings, not among the numbers (#{size})" do
       recap.update!(
         share_data: {

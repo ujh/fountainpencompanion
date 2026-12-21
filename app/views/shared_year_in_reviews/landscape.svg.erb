@@ -6,6 +6,7 @@
   rankings = year_in_review_share_rankings(@share).first(3) + year_in_review_share_added(@share)
   swatches = year_in_review_share_swatches(@share, 48)
   avatar = @avatar if @share.avatar?
+  tenure = year_in_review_share_tenure(@share)
   badges = year_in_review_svg_badges(year_in_review_share_badges(@share), x: 64, y: 548, width: 850, font_size: 20, rows: 1)
 -%>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img">
@@ -24,6 +25,9 @@
 <% end -%>
 <% if @share.name -%>
     <text x="<%= avatar ? 124 : 64 %>" y="226" font-size="30" fill="#6b5f4f">by <%= year_in_review_svg_text(@share.name, 40) %></text>
+<% end -%>
+<% if tenure -%>
+    <text class="tenure" x="64" y="<%= @share.name ? 270 : 226 %>" font-size="24" fill="#6b5f4f"><%= tenure %></text>
 <% end -%>
 <% rankings.each_with_index do |ranking, index| -%>
     <text x="1136" y="<%= 96 + index * 40 %>" font-size="26" font-weight="600" text-anchor="end" fill="#8a4b08"><%= ranking %></text>
