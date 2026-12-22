@@ -334,7 +334,7 @@ GEM
     multi_json (1.21.2)
     multipart-post (2.4.1)
     mutex_m (0.3.0)
-    neighbor (1.2.0)
+    neighbor (1.2.1)
       activerecord (>= 7.2)
     net-http (0.11.1)
       net-protocol (>= 0.3.0)
