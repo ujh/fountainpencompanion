@@ -370,8 +370,8 @@ importers:
         specifier: ^1.109.0
         version: 1.109.0
       sass-loader:
-        specifier: ^17.1.1
-        version: 17.1.1(sass@1.109.0)(webpack@5.113.0)
+        specifier: ^17.2.0
+        version: 17.2.0(sass@1.109.0)(webpack@5.113.0)
       vite:
         specifier: ^8.4.4
         version: 8.4.4(sass@1.109.0)(terser@5.51.4)(yaml@2.9.1)
@@ -3428,12 +3428,12 @@ packages:
     resolution: {integrity: sha512-x/+Cz4YrimQxQccJf5mKEbIa1NzeCRNI5Ecl/ekmlYaampdNLPalVyIcCZNNH3MvmqBugV5TMYZXv0ljslUlaw==}
     engines: {node: '>= 0.4'}
 
-  sass-loader@17.1.1:
-    resolution: {integrity: sha512-/0DqgO+5tTsXYdbnErt5XzPbRQqD+49brZ8+vKnzOTIRbrgPlPJGghGVFq6xgAjv9pf2TLHvLdrgEYYPEKGtGQ==}
+  sass-loader@17.2.0:
+    resolution: {integrity: sha512-GEelx0yU36eZQtl4dUPnS7aDswkC3OMyCok6RG5XFJNpDr5Pvs2RPGauxHCXwosClo82yQ0Yb74Cjx5LQnU4iA==}
     engines: {node: '>= 22.11.0'}
     peerDependencies:
       '@rspack/core': 0.x || ^1.0.0 || ^2.0.0-0
-      sass: ^1.3.0
+      sass: ^1.3.0 || ^2.0.0
       sass-embedded: '*'
       webpack: ^5.0.0
     peerDependenciesMeta:
@@ -7213,7 +7213,7 @@ snapshots:
       es-errors: 1.3.0
       is-regex: 1.2.1
 
-  sass-loader@17.1.1(sass@1.109.0)(webpack@5.113.0):
+  sass-loader@17.2.0(sass@1.109.0)(webpack@5.113.0):
     optionalDependencies:
       sass: 1.109.0
       webpack: 5.113.0(lightningcss@1.33.0)(postcss@8.5.25)(webpack-cli@7.3.3)
