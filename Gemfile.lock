@@ -162,7 +162,7 @@ GEM
       devise
       globalid
     diff-lcs (1.6.2)
-    drb (2.3.0)
+    drb (2.3.2)
     erb (6.0.7)
     erubi (1.13.1)
     et-orbi (1.4.0)
@@ -381,7 +381,7 @@ GEM
     pg_search (2.4.0)
       activerecord (>= 8.0)
       activesupport (>= 8.0)
-    pghero (4.1.0)
+    pghero (4.1.1)
       activerecord (>= 7.2)
     pp (0.6.4)
       prettyprint
