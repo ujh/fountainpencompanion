@@ -20,7 +20,7 @@
     "jsona": "^1.14.4",
     "jstz": "^2.1.1",
     "lodash": "^4.18.1",
-    "match-sorter": "^8.4.0",
+    "match-sorter": "^8.4.1",
     "prop-types": "^15.8.1",
     "rc-resize-observer": "^1.4.3",
     "react": "19.3.1",
