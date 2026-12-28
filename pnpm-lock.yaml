@@ -310,8 +310,8 @@ importers:
         specifier: ^10.0.1
         version: 10.0.1(eslint@9.39.2(supports-color@8.1.1))
       '@honeybadger-io/webpack':
-        specifier: ^6.3.5
-        version: 6.3.5(webpack@5.114.2)
+        specifier: ^6.3.6
+        version: 6.3.6(webpack@5.114.2)
       '@prettier/plugin-ruby':
         specifier: ^4.0.4
         version: 4.0.4(prettier@3.10.3)
@@ -1171,8 +1171,8 @@ packages:
       fastify-plugin:
         optional: true
 
-  '@honeybadger-io/plugin-core@1.4.5':
-    resolution: {integrity: sha512-8cC+VfpV5AXY0ez+1ztimio/5lYzuFT/zj+VyfeGqCm4sD9xE718/Yq1vIrXglCN+zOBTF9U/vHI4yuHhafV5A==}
+  '@honeybadger-io/plugin-core@1.4.6':
+    resolution: {integrity: sha512-r0WfVRzdx4gOlmo7u6cmqwT99yNkUo0GaqLpMUAGsg/NPtlBV8DMv5+18WNExWZIkmy2jLE+ORJayePjQE2hhQ==}
 
   '@honeybadger-io/react@6.1.42':
     resolution: {integrity: sha512-piiwz2DomWX6KqwebpaP0509mCXDKolcN2S5fWB5DbRznxTUlAOp4Bi7l/Kv8Ysdq0UTwsw0v8z7RcseDAZqxw==}
@@ -1182,8 +1182,8 @@ packages:
       react: ^15.0.0 || ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^15.0.0 || ^16.0.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@honeybadger-io/webpack@6.3.5':
-    resolution: {integrity: sha512-o3OhMsIV4i9kjkCRB4qpGFnf6Y/fwFupNTgqx0YEyECMb8uRQxJuQGSENHi3j/zWeR3ml8NyTI5sXUCALjh/Dw==}
+  '@honeybadger-io/webpack@6.3.6':
+    resolution: {integrity: sha512-5Gxulm1nL4F+1oyVdssg5OomE34kdt1yxHgcN0MXhjvmM/jttKUOhh4Ut8SOi+lEnCK2/+Gddwvr8G+LJZ10dg==}
     engines: {node: '>=14'}
     peerDependencies:
       webpack: '>= 4.0.0'
@@ -5002,7 +5002,7 @@ snapshots:
       '@types/aws-lambda': 8.10.160
       '@types/express': 5.0.6
 
-  '@honeybadger-io/plugin-core@1.4.5':
+  '@honeybadger-io/plugin-core@1.4.6':
     dependencies:
       fetch-retry: 5.0.6
       form-data: 4.0.6
@@ -5017,10 +5017,10 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@honeybadger-io/webpack@6.3.5(webpack@5.114.2)':
+  '@honeybadger-io/webpack@6.3.6(webpack@5.114.2)':
     dependencies:
       '@babel/runtime': 7.29.2
-      '@honeybadger-io/plugin-core': 1.4.5
+      '@honeybadger-io/plugin-core': 1.4.6
       verror: 1.10.1
       webpack: 5.114.2(lightningcss@1.33.0)(postcss@8.5.25)(webpack-cli@7.3.3)
     transitivePeerDependencies:
