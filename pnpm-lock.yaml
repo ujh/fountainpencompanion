@@ -237,8 +237,8 @@ importers:
         specifier: ^3.0.8
         version: 3.0.8
       jsona:
-        specifier: ^1.14.4
-        version: 1.14.4
+        specifier: ^2.0.0
+        version: 2.0.0
       jstz:
         specifier: ^2.1.1
         version: 2.1.1
@@ -2778,8 +2778,8 @@ packages:
     engines: {node: '>=6'}
     hasBin: true
 
-  jsona@1.14.4:
-    resolution: {integrity: sha512-gWQeoTO+abkSMWN0lQB03R8QgR6jtAbZIqa6HwxdrAdRaA0nU7M5lEDRB1LmUMiR5MwqvATmZAmH5cYI3yl8Gg==}
+  jsona@2.0.0:
+    resolution: {integrity: sha512-S7gxACfNDUFpLPIOyEjmO7Oe3Nm24p9rki0QwN5TicgR+KZeelmOAb7ZLRBIAsvmssFocI4uaH96NPwD8+HoZA==}
 
   jstz@2.1.1:
     resolution: {integrity: sha512-8hfl5RD6P7rEeIbzStBz3h4f+BQHfq/ABtoU6gXKQv5OcZhnmrIpG7e1pYaZ8hS9e0mp+bxUj08fnDUbKctYyA==}
@@ -6608,7 +6608,7 @@ snapshots:
 
   json5@2.2.3: {}
 
-  jsona@1.14.4: {}
+  jsona@2.0.0: {}
 
   jstz@2.1.1: {}
 
