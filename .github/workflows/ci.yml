@@ -70,7 +70,7 @@ jobs:
       - name: Install libvips and fonts
         run: sudo apt-get update -qq && sudo apt-get install --no-install-recommends -y libvips42t64 fonts-dejavu-core
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
           bundler-cache: true # runs 'bundle install' and caches installed gems automatically
       - name: Install JS dependencies
@@ -101,7 +101,7 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - name: Set up Ruby
-        uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1.349.0
+        uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
         with:
           bundler-cache: true # runs 'bundle install' and caches installed gems automatically
       - name: Install JS dependencies
